@@ -3,38 +3,28 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
-## [Unreleased]
-
-### Added
-- Stage-ordered `.ipd/` subfolders (`00_raws/`, `10_ideas/`, `20_plans/`, `30_decisions/index.md`, `40_docs/`) as the default `"layout": "staged"` for newly initialized repositories.
-- `ipd migrate` command to safely upgrade legacy `.ipd/` repositories (`ideas/`, `plans/`) to the stage-ordered layout, with `ipd doctor` emitting an `ipd.layout` warning hint for legacy repos.
-- Generated `.ipd/30_decisions/index.md` mapping `NNNN` items (`10_ideas/`, `20_plans/`) to canonical ADRs in `<adr_dir>/`, checked for drift by `ipd sync` and `ipd doctor`.
-- Optional `--include-raws`, `--include-docs`, and `--all` flags on `ipd search` to include freeform `.md`/`.txt` files in `.ipd/00_raws/` and `.ipd/40_docs/`.
-- Bundled thin `ipd` skill (`src/ipd/assets/skills/ipd/SKILL.md`) inside the Python package and materialized it into `~/.ipd/skills/ipd` alongside `~/.ipd/VERSION` via the new `ipd harnesses` subcommand.
-- Stdlib semantic version parser (`src/ipd/semver.py`) and `--pre` pre-release flag on `ipd version --check` and `ipd update`.
-- GitHub Actions CI (`.github/workflows/ci.yml`) and Release (`.github/workflows/release.yml`) workflows for cross-platform testing, wheel packaging, checksums, and release publishing.
-
-### Changed
-- `install.sh`, `install.ps1`, and `ipd update` now keep the standalone CLI self-contained inside `~/.ipd/` (`~/.ipd/bin/` + `~/.ipd/tool/` via `UV_TOOL_BIN_DIR` / `UV_TOOL_DIR`), default installers to remote GitHub Releases with `PATH` verification (`uv tool update-shell`) and `--local` / `-Local` for detached local wheel builds, auto-migrate legacy local-repo harness `source` paths to `~/.ipd/skills/ipd`, and no longer depend on a local repository `.git` worktree.
-
-### Fixed
-- Fixed `update_available` in `ipd version --check` and `ipd update` falsely reporting `true` when installed version (`2.0.0`) is newer than the latest published release (`v0.3.1`).
-
 ## [2.0.0] - 2026-12-20
 
 ### Added
 - [CONSTITUTION.md](CONSTITUTION.md) and [SPEC.md](SPEC.md) defining the v2 Inversion-of-Control architecture, IPD + SDD model, and `schema_version: 1` CLI/JSON contract.
 - Standalone Python 3.11+ stdlib `ipd` CLI (`src/ipd/`) managed with `uv` (`pyproject.toml`, `uv.lock`), supporting `--json`, `--repo`, `--dry-run`, `-v`/`--version`, and `-h`/`--help`.
 - Atomic transient lock (`nextid.lock` via `O_CREAT | O_EXCL` with 30s TTL / dead-PID recovery), deterministic YAML frontmatter parser/serializer, and generated `.ipd/index.json` + `.ipd/log.md`.
-- Complete CLI command suite: `init` (local `.git/info/exclude` default, `--committed`, `--no-git`, selective `--agents`/`--spec`/`--readme`/`--docs`/`--adr`), `doctor`, `status`, `next-id`, `plan`, `split` (batch flat `NNNN` decomposition + cycle detection), `set-status`, `close` (open-children umbrella guardrail + ADR supersession), `sync [--check]`, `search`, `version [--check]`, `update`, and `help`.
-- Shared harness installer and registry (`src/ipd/harnesses.py`, `~/.ipd/harnesses.json`) supporting Copilot, Claude Code, and Antigravity.
-- Subprocess golden contract test suite (`tests/fixtures/*.json`) and unit tests (`tests/test_core.py`, `tests/test_commands.py`, `tests/test_harnesses.py`).
+- Stage-ordered `.ipd/` subfolders (`00_raws/`, `10_ideas/`, `20_plans/`, `30_decisions/index.md`, `40_docs/`) as the default `"layout": "staged"` for newly initialized repositories, plus `ipd migrate` to upgrade legacy `.ipd/` repositories (`raw/`, `raws/`, `ideas/`, `plans/`, `docs/`) and `ipd doctor` `ipd.layout` warning hints.
+- Generated `.ipd/30_decisions/index.md` mapping `NNNN` items (`10_ideas/`, `20_plans/`) to canonical ADRs in `<adr_dir>/`, checked for drift by `ipd sync` and `ipd doctor`.
+- Complete CLI command suite: `init` (local `.git/info/exclude` default, `--committed`, `--no-git`, selective `--agents`/`--spec`/`--readme`/`--docs`/`--adr`), `doctor`, `status`, `next-id`, `plan`, `split` (batch flat `NNNN` decomposition + cycle detection), `set-status`, `close` (open-children umbrella guardrail + ADR supersession), `sync [--check]`, `migrate`, `search` (including `--include-raws`, `--include-docs`, `--all`), `version [--check] [--pre]`, `update [--check] [--pre]`, `harnesses`, and `help`.
+- Bundled thin `ipd` skill (`src/ipd/assets/skills/ipd/SKILL.md`) inside the Python package and materialized into `~/.ipd/skills/ipd` alongside `~/.ipd/VERSION` via `ipd harnesses`, with shared registry (`~/.ipd/harnesses.json`) for Copilot, Claude Code, and Antigravity.
+- Stdlib semantic version parser (`src/ipd/semver.py`) and `--pre` pre-release flag on `ipd version --check` and `ipd update`.
+- GitHub Actions CI (`.github/workflows/ci.yml`) and Release (`.github/workflows/release.yml`) workflows for cross-platform testing, wheel packaging, checksums, and release publishing.
+- Subprocess golden contract test suite (`tests/fixtures/*.json`) and unit tests (`tests/test_core.py`, `tests/test_commands.py`, `tests/test_harnesses.py`, `tests/test_semver.py`).
 - [MIGRATION.md](MIGRATION.md) documenting the v1 (`0.4.0`) to v2 (`2.0.0`) upgrade path.
 
 ### Changed
-- Collapsed the 4 v1 skills into a single thin user-level `ipd` skill (`src/skills/ipd/SKILL.md`) delegating to `ipd --json <subcommand>`.
-- Updated `install.sh` and `install.ps1` to install the `ipd` CLI via `uv tool install` and register harnesses via `python -m ipd.harnesses`.
+- Collapsed the 4 v1 skills into a single thin user-level `ipd` skill (`src/ipd/assets/skills/ipd/SKILL.md`) delegating to `ipd --json <subcommand>`.
+- `install.sh`, `install.ps1`, and `ipd update` now keep the standalone CLI self-contained inside `~/.ipd/` (`~/.ipd/bin/` + `~/.ipd/tool/` via `UV_TOOL_BIN_DIR` / `UV_TOOL_DIR`), default installers to remote GitHub Releases with `PATH` verification (`uv tool update-shell`) and `--local` / `-Local` for detached local wheel builds, auto-migrate legacy local-repo harness `source` paths to `~/.ipd/skills/ipd`, and no longer depend on a local repository `.git` worktree.
 - Decoupled Git commit policy from IPD and moved final ADRs to `docs/adr/` (configurable via `--adr-dir`).
+
+### Fixed
+- Fixed `update_available` in `ipd version --check` and `ipd update` falsely reporting `true` when installed version (`2.0.0`) is newer than the latest published release (`v0.3.1`).
 
 ### Removed
 - Obsolete v1 bash scripts (`src/scripts/`), markdown templates (`src/templates/`), legacy skills (`init-ipd`, `ipd-upgrade`, `ipd-upgrade-repo`), and `.sessions/` tracking.
