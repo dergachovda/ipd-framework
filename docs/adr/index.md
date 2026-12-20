@@ -12,3 +12,4 @@ Index of architectural decisions recorded for this project.
 | 0013 | accepted | Standalone ipd CLI Installation in ~/.ipd, Bundled Skill, Semver & Release Pipeline | minor | [0013-standalone-cli-install.md](0013-standalone-cli-install.md) |
 | 0014 | accepted | Stage-ordered .ipd/ subfolders with backward-compatible migration | minor | [0014-stage-ordered-ipd-subfolders.md](0014-stage-ordered-ipd-subfolders.md) |
 | 0015 | accepted | Normalize latest_version without leading v prefix | minor | [0015-normalize-latest-version.md](0015-normalize-latest-version.md) |
+| 0016 | accepted | Fix Windows PowerShell 5.1 install.ps1 compatibility | none | [0016-windows-powershell-installer.md](0016-windows-powershell-installer.md) |
