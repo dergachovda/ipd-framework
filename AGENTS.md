@@ -4,6 +4,13 @@
 
 `ipd-framework` scaffolds the IPD (Ideas → Plans → Decisions) workflow into any repository and ships the `/ipd` runtime skill that operates it.
 
+## Governing Documents
+
+| Document | Purpose | Source |
+|----------|---------|--------|
+| Constitution | Core concept, Inversion-of-Control principles, layer responsibilities, and tooling strategy. | [CONSTITUTION.md](CONSTITUTION.md) |
+| Specification | Target v2 CLI/JSON contract (`schema_version: 1`), storage layout, and golden test requirements. | [SPEC.md](SPEC.md) |
+
 ## Available Skills
 
 | Skill | Description | Source |
