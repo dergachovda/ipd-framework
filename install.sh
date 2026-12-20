@@ -159,12 +159,12 @@ assets = [a for a in (rel.get("assets") or []) if isinstance(a, dict) and str(a.
 if assets:
     print(assets[0]["browser_download_url"])
 else:
-    print(f"git+'"${REPO_GIT_URL}"'@{rel[\"tag_name\"]}")
+    print("git+" + sys.argv[1] + "@" + rel["tag_name"])
 '
     if [[ -n "$PY_BIN" ]]; then
-      "$PY_BIN" -c "$code"
+      "$PY_BIN" -c "$code" "$REPO_GIT_URL"
     else
-      uv run --no-project python -c "$code"
+      uv run --no-project python -c "$code" "$REPO_GIT_URL"
     fi
   }
 
