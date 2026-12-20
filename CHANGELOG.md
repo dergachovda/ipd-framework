@@ -5,6 +5,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-20
+
+### Added
+- [CONSTITUTION.md](CONSTITUTION.md) and [SPEC.md](SPEC.md) defining the v2 Inversion-of-Control architecture, IPD + SDD model, and `schema_version: 1` CLI/JSON contract.
+- Standalone Python 3.11+ stdlib `ipd` CLI (`src/ipd/`) managed with `uv` (`pyproject.toml`, `uv.lock`), supporting `--json`, `--repo`, `--dry-run`, `-v`/`--version`, and `-h`/`--help`.
+- Atomic transient lock (`nextid.lock` via `O_CREAT | O_EXCL` with 30s TTL / dead-PID recovery), deterministic YAML frontmatter parser/serializer, and generated `.ipd/index.json` + `.ipd/log.md`.
+- Complete CLI command suite: `init` (local `.git/info/exclude` default, `--committed`, `--no-git`, selective `--agents`/`--spec`/`--readme`/`--docs`/`--adr`), `doctor`, `status`, `next-id`, `plan`, `split` (batch flat `NNNN` decomposition + cycle detection), `set-status`, `close` (open-children umbrella guardrail + ADR supersession), `sync [--check]`, `search`, `version [--check]`, `update`, and `help`.
+- Shared harness installer and registry (`src/ipd/harnesses.py`, `~/.ipd/harnesses.json`) supporting Copilot, Claude Code, and Antigravity.
+- Subprocess golden contract test suite (`tests/fixtures/*.json`) and unit tests (`tests/test_core.py`, `tests/test_commands.py`, `tests/test_harnesses.py`).
+- [MIGRATION.md](MIGRATION.md) documenting the v1 (`0.4.0`) to v2 (`2.0.0`) upgrade path.
+
+### Changed
+- Collapsed the 4 v1 skills into a single thin user-level `ipd` skill (`src/skills/ipd/SKILL.md`) delegating to `ipd --json <subcommand>`.
+- Updated `install.sh` and `install.ps1` to install the `ipd` CLI via `uv tool install` and register harnesses via `python -m ipd.harnesses`.
+- Decoupled Git commit policy from IPD and moved final ADRs to `docs/adr/` (configurable via `--adr-dir`).
+
+### Removed
+- Obsolete v1 bash scripts (`src/scripts/`), markdown templates (`src/templates/`), legacy skills (`init-ipd`, `ipd-upgrade`, `ipd-upgrade-repo`), and `.sessions/` tracking.
+
 ## [0.4.0] - 2026-09-15
 
 ### Added

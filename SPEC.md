@@ -1,7 +1,7 @@
 # SPEC.md — ipd-framework v2 CLI & Storage Contract
 
 **Schema Version:** `1`
-**Status:** Draft (Target v2 Contract — current `src/` ships v1 `0.4.0`)
+**Status:** Active (v2.0.0)
 **Constitution:** [CONSTITUTION.md](CONSTITUTION.md)
 
 ---

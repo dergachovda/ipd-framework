@@ -127,7 +127,7 @@ def test_update_network_error_and_harness_refresh(tmp_path: Path, monkeypatch: p
             return None
 
         def read(self) -> bytes:
-            return json.dumps({"tag_name": "v2.0.0"}).encode("utf-8")
+            return json.dumps({"tag_name": "v2.1.0"}).encode("utf-8")
 
     monkeypatch.setattr("urllib.request.urlopen", lambda *_a, **_kw: _FakeResp())
 
@@ -144,7 +144,7 @@ def test_update_network_error_and_harness_refresh(tmp_path: Path, monkeypatch: p
     monkeypatch.setenv("IPD_HARNESSES_CONFIG", str(harnesses_cfg))
 
     res = run_update(tmp_path)
-    assert res["latest_version"] == "v2.0.0"
+    assert res["latest_version"] == "v2.1.0"
     assert res["update_available"] is True
     assert len(res["refreshed_harnesses"]) == 1
     assert (dst_skill / "SKILL.md").exists()
@@ -201,11 +201,11 @@ def test_version_offline_and_check(monkeypatch: pytest.MonkeyPatch) -> None:
             return None
 
         def read(self) -> bytes:
-            return json.dumps({"tag_name": "v2.0.0"}).encode("utf-8")
+            return json.dumps({"tag_name": "v2.1.0"}).encode("utf-8")
 
     monkeypatch.setattr("urllib.request.urlopen", lambda *_a, **_kw: _FakeResp())
     checked = run_version(check=True)
-    assert checked["latest_version"] == "v2.0.0"
+    assert checked["latest_version"] == "v2.1.0"
     assert checked["update_available"] is True
 
 

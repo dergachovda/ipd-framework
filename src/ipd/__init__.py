@@ -1,4 +1,4 @@
 """Standalone IPD (Ideas -> Plans -> Decisions) CLI engine."""
 
-__version__ = "2.0.0-dev"
+__version__ = "2.0.0"
 SCHEMA_VERSION = 1
