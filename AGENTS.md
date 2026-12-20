@@ -16,7 +16,7 @@
 
 | Skill | Description | Source |
 |---|---|---|
-| `ipd` | Thin user-level harness adapter delegating `/ipd` workflows to `ipd --json <subcommand>`. | [src/skills/ipd/SKILL.md](src/skills/ipd/SKILL.md) |
+| `ipd` | Thin user-level harness adapter delegating `/ipd` workflows to `ipd --json <subcommand>`. | [src/ipd/assets/skills/ipd/SKILL.md](src/ipd/assets/skills/ipd/SKILL.md) |
 
 ## Available Workflows
 

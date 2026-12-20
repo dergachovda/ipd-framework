@@ -5,6 +5,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ## [Unreleased]
 
+### Added
+- Bundled thin `ipd` skill (`src/ipd/assets/skills/ipd/SKILL.md`) inside the Python package and materialized it into `~/.ipd/skills/ipd` alongside `~/.ipd/VERSION` via the new `ipd harnesses` subcommand.
+- Stdlib semantic version parser (`src/ipd/semver.py`) and `--pre` pre-release flag on `ipd version --check` and `ipd update`.
+- GitHub Actions CI (`.github/workflows/ci.yml`) and Release (`.github/workflows/release.yml`) workflows for cross-platform testing, wheel packaging, checksums, and release publishing.
+
+### Changed
+- `install.sh`, `install.ps1`, and `ipd update` now keep the standalone CLI self-contained inside `~/.ipd/` (`~/.ipd/bin/` + `~/.ipd/tool/` via `UV_TOOL_BIN_DIR` / `UV_TOOL_DIR`), default installers to remote GitHub Releases with `PATH` verification (`uv tool update-shell`) and `--local` / `-Local` for detached local wheel builds, auto-migrate legacy local-repo harness `source` paths to `~/.ipd/skills/ipd`, and no longer depend on a local repository `.git` worktree.
+
+### Fixed
+- Fixed `update_available` in `ipd version --check` and `ipd update` falsely reporting `true` when installed version (`2.0.0`) is newer than the latest published release (`v0.3.1`).
+
 ## [2.0.0] - 2026-12-20
 
 ### Added

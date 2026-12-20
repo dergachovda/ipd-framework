@@ -16,16 +16,26 @@ See [CONSTITUTION.md](CONSTITUTION.md) for architectural principles and [SPEC.md
 Requires Python 3.11+ and [`uv`](https://docs.astral.sh/uv/).
 
 ```bash
-# Linux / macOS / WSL
-bash install.sh
+# Linux / macOS / WSL (latest GitHub Release)
+curl -fsSL https://raw.githubusercontent.com/dergachovda/ipd-framework/main/install.sh | bash
 ```
 
 ```powershell
-# Windows PowerShell
-.\install.ps1
+# Windows PowerShell (latest GitHub Release)
+irm https://raw.githubusercontent.com/dergachovda/ipd-framework/main/install.ps1 | iex
 ```
 
-This installs the `ipd` CLI via `uv tool install`, links the thin `ipd` skill for Copilot (`~/.copilot/skills/ipd`), Claude Code (`~/.claude/skills/ipd`), and Antigravity (`~/.gemini/config/skills/ipd`), removes legacy v1 skills, and records `~/.ipd/harnesses.json`.
+From a local checkout (e.g., for contributors testing uncommitted changes):
+
+```bash
+bash install.sh --local
+```
+
+```powershell
+.\install.ps1 -Local
+```
+
+This installs the standalone `ipd` CLI into `~/.ipd/bin/` (with its isolated `uv` environment in `~/.ipd/tool/`) onto `PATH`, writes `~/.ipd/VERSION`, materializes the bundled thin `ipd` skill to `~/.ipd/skills/ipd`, links it for Copilot (`~/.copilot/skills/ipd`), Claude Code (`~/.claude/skills/ipd`), and Antigravity (`~/.gemini/config/skills/ipd`), removes legacy v1 skills, and records `~/.ipd/harnesses.json` (with zero references to any local checkout).
 
 ## CLI Commands
 
@@ -43,8 +53,9 @@ Global flags: `--json`, `--repo <path>`, `--dry-run`, `-v`/`--version`, `-h`/`--
 | `ipd close <NNNN> --title "<text>" [--spec-impact none\|minor\|breaking] [--supersedes <NNNN>] [--force]` | Enforce open-children guardrail, write ADR to `adr_dir`, mark item `implemented` |
 | `ipd sync [--check]` | Regenerate `.ipd/index.json` and `.ipd/log.md` from YAML frontmatter (or exit `3` on drift with `--check`) |
 | `ipd search [--query "<text>"] [--status <state>] [--tag <t>] [--symptom <s>] [--parent <NNNN>]` | Search work items and ADRs |
-| `ipd version [--check]` | Show CLI/schema version and optionally check GitHub Releases |
-| `ipd update [--check] [--version <tag>] [--force]` | Check GitHub Releases and refresh harness links in `~/.ipd/harnesses.json` |
+| `ipd version [--check] [--pre]` | Show CLI/schema version and optionally check GitHub Releases |
+| `ipd update [--check] [--pre] [--version <tag>] [--force]` | Upgrade standalone `ipd` CLI from GitHub Releases and refresh `~/.ipd/skills/ipd` + harnesses |
+| `ipd harnesses [--harnesses <list>] [--refresh-only] [--keep-legacy]` | Materialize bundled `ipd` skill to `~/.ipd/skills/ipd` and link/refresh harnesses |
 | `ipd help [command]` | Show CLI or subcommand usage help |
 
 ## Target Repository Layout

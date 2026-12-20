@@ -28,7 +28,11 @@
 
 ### User-Level Configuration
 
-- `~/.ipd/harnesses.json` — registry of connected agent harnesses (Antigravity, Claude Code, Copilot) whose single thin `ipd` skill link is refreshed by `ipd update`.
+- `~/.ipd/bin/` — standalone `ipd` / `ipd.exe` executable on `PATH` (`UV_TOOL_BIN_DIR`).
+- `~/.ipd/tool/` — isolated `uv` tool environment (`UV_TOOL_DIR`).
+- `~/.ipd/VERSION` — plain-text installed CLI version reference (e.g., `2.0.0`).
+- `~/.ipd/skills/ipd/` — canonical user-owned directory populated from the `SKILL.md` bundled inside the `ipd` package (zero references to any local `ipd-framework` checkout).
+- `~/.ipd/harnesses.json` — registry of connected agent harnesses (Antigravity, Claude Code, Copilot) whose single thin `ipd` skill link points to `~/.ipd/skills/ipd` and is refreshed by `ipd harnesses` and `ipd update`.
 
 ---
 
@@ -131,8 +135,8 @@ Canonical subcommands only (plus `-v`/`--version` and `-h`/`--help`).
    - Idempotent setup. Creates `.ipd/config.json` (`schema_version: 1`, default `storage_mode: "local"`), `.ipd/nextid`, `.ipd/index.json`, `.ipd/log.md`, and `.git/info/exclude` rule for `.ipd/` (or `.gitignore` rule for `.ipd/nextid.lock` when `--committed` is passed; skips Git files with `--no-git` or outside a Git repo). Preserves existing `.ipd/` and existing project-truth files (`AGENTS.md`, `SPEC.md`, `README.md`, `<adr_dir>`). Selective flags (`--agents`, `--spec`/`--with-spec`, `--readme`, `--docs`, `--adr`) create only the requested missing artifacts. Returns `already_initialized`, `missing_recommended`, and `issues` from shared doctor checks.
 2. **`ipd doctor`**
    - Read-only health check validating `.ipd/` structure, `config.json`, `nextid`, frontmatter/index drift, stale locks, Git ignore hygiene, and presence/validity of `AGENTS.md`, `SPEC.md`, `README.md`, and `<adr_dir>`. Returns `{healthy, ipd_ok, project_ok, checks, issues}` (`exit 0`).
-3. **`ipd version [--check]`**
-   - Returns `{version, schema_version}` offline. With `--check`, queries GitHub Releases API (`releases/latest`) and includes `{latest_version, update_available}` (`exit 4` on network failure).
+3. **`ipd version [--check] [--pre]`**
+   - Returns `{version, schema_version}` offline. With `--check`, queries GitHub Releases API (`releases/latest`, or `/releases?per_page=20` with `--pre`) and includes `{latest_version, prerelease, update_available}` using semantic version comparison (`latest > current`; `exit 4` on network failure).
 4. **`ipd help [command]`**
    - Prints CLI or subcommand usage help (`exit 0`; JSON envelope `{command, help}` when `--json` is set; `exit 2` for unknown command).
 5. **`ipd status`**
@@ -153,8 +157,10 @@ Canonical subcommands only (plus `-v`/`--version` and `-h`/`--help`).
     - Parses YAML frontmatter across `.ipd/ideas/`, `.ipd/plans/`, and `adr_dir`, validates consistency, and regenerates `index.json` and `log.md`. With `--check`, exits non-zero (`exit 3`) if drift is detected without mutating files.
 12. **`ipd search [--query "<text>"] [--status <state>] [--tag <t>] [--symptom <s>] [--parent <NNNN>]`**
     - Searches `index.json` / ADRs / work items by text, status, tag, symptom, or parent ID.
-13. **`ipd update [--check] [--version <tag>] [--force]`**
-    - Checks GitHub Releases API (`releases/latest`), verifies clean `git status` if updating a local clone, updates the binary/package, and atomically refreshes the single thin `ipd` skill link (`ln -sfn`, copy fallback on Windows/WSL) for harnesses in `~/.ipd/harnesses.json`.
+13. **`ipd update [--check] [--pre] [--version <tag>] [--force]`**
+    - Checks GitHub Releases API (`releases/latest`, `/releases?per_page=20` with `--pre`, or `/releases/tags/<tag>` with `--version`), compares versions using semantic version ordering (`latest > current`), upgrades the standalone `ipd` CLI via `uv tool install --force` (preferring an attached `.whl` asset, falling back to `git+https://github.com/dergachovda/ipd-framework.git@<tag>`) when an update is available or `--version`/`--force` is set, and atomically refreshes `~/.ipd/skills/ipd` and all registered harnesses in `~/.ipd/harnesses.json`.
+14. **`ipd harnesses [--harnesses <list>] [--home <path>] [--source <path>] [--refresh-only] [--keep-legacy]`**
+    - Materializes the bundled thin `ipd` skill into `~/.ipd/skills/ipd` (unless `--source` is overridden), writes `~/.ipd/VERSION`, installs or refreshes links/copies for Copilot, Claude Code, and Antigravity, removes legacy v1 skills unless `--keep-legacy` is passed, and updates `~/.ipd/harnesses.json` (auto-migrating any legacy local-repo `source` paths when `--refresh-only` is used).
 
 ### Data & Execution Conventions
 

@@ -108,7 +108,10 @@ def test_dry_run_non_mutation(tmp_path: Path) -> None:
     assert not (tmp_path / "docs/adr/0001-real-item.md").exists()
 
 
-def test_update_network_error_and_harness_refresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_update_network_error_semver_upgrade_and_harness_refresh(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     def _fail_urlopen(*_args: object, **_kwargs: object) -> object:
         raise urllib.error.URLError("offline")
 
@@ -118,8 +121,35 @@ def test_update_network_error_and_harness_refresh(tmp_path: Path, monkeypatch: p
     assert exc_info.value.code == "RELEASE_FETCH_FAILED"
     assert exc_info.value.exit_code == EXIT_NETWORK
 
-    # Mock release response + harnesses.json
+    # Pre-seed harnesses.json with a legacy local-repo path and a dirty git dir
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "dirty.txt").write_text("uncommitted\n", encoding="utf-8")
+
+    home = tmp_path / "home"
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    harnesses_cfg = home / ".ipd" / "harnesses.json"
+    harnesses_cfg.parent.mkdir(parents=True)
+    harnesses_cfg.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "harnesses": [
+                    {
+                        "name": "copilot",
+                        "source": "/old/repo/src/skills/ipd",
+                        "target": str(home / ".copilot" / "skills" / "ipd"),
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("IPD_HARNESSES_CONFIG", str(harnesses_cfg))
+
     class _FakeResp:
+        def __init__(self, payload: object) -> None:
+            self._payload = payload
+
         def __enter__(self) -> "_FakeResp":
             return self
 
@@ -127,27 +157,89 @@ def test_update_network_error_and_harness_refresh(tmp_path: Path, monkeypatch: p
             return None
 
         def read(self) -> bytes:
-            return json.dumps({"tag_name": "v2.1.0"}).encode("utf-8")
+            return json.dumps(self._payload).encode("utf-8")
 
-    monkeypatch.setattr("urllib.request.urlopen", lambda *_a, **_kw: _FakeResp())
-
-    src_skill = tmp_path / "src_skill"
-    src_skill.mkdir()
-    (src_skill / "SKILL.md").write_text("# ipd\n", encoding="utf-8")
-    dst_skill = tmp_path / "installed_skill"
-
-    harnesses_cfg = tmp_path / "harnesses.json"
-    harnesses_cfg.write_text(
-        json.dumps({"harnesses": [{"name": "copilot", "source": str(src_skill), "target": str(dst_skill)}]}),
-        encoding="utf-8",
+    # Older release v0.3.1 vs current 2.0.0 must NOT report update_available or upgrade CLI
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        lambda *_a, **_kw: _FakeResp({"tag_name": "v0.3.1", "prerelease": False, "assets": []}),
     )
-    monkeypatch.setenv("IPD_HARNESSES_CONFIG", str(harnesses_cfg))
+    older_res = run_update(tmp_path)
+    assert older_res["latest_version"] == "v0.3.1"
+    assert older_res["update_available"] is False
+    assert older_res["upgraded"] is False
+    assert older_res["install_target"] == "git+https://github.com/dergachovda/ipd-framework.git@v0.3.1"
+    assert older_res["refreshed_harnesses"][0]["source"] == (home / ".ipd" / "skills" / "ipd").resolve().as_posix()
+
+    # Newer release with attached .whl asset triggers uv tool install --force (mocked)
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        lambda *_a, **_kw: _FakeResp(
+            {
+                "tag_name": "v2.1.0",
+                "prerelease": False,
+                "assets": [
+                    {
+                        "name": "ipd_framework-2.1.0-py3-none-any.whl",
+                        "browser_download_url": "https://example.test/ipd_framework-2.1.0-py3-none-any.whl",
+                    }
+                ],
+            }
+        ),
+    )
+    upgraded_targets: list[str] = []
+    monkeypatch.setattr("ipd.commands.update_cmd._upgrade_cli_package", lambda target: upgraded_targets.append(target))
+    monkeypatch.setattr("shutil.which", lambda _name: None)
 
     res = run_update(tmp_path)
     assert res["latest_version"] == "v2.1.0"
     assert res["update_available"] is True
-    assert len(res["refreshed_harnesses"]) == 1
-    assert (dst_skill / "SKILL.md").exists()
+    assert res["upgraded"] is True
+    assert res["install_target"] == "https://example.test/ipd_framework-2.1.0-py3-none-any.whl"
+    assert upgraded_targets == ["https://example.test/ipd_framework-2.1.0-py3-none-any.whl"]
+    assert (home / ".copilot" / "skills" / "ipd" / "SKILL.md").exists()
+
+
+def test_update_windows_locked_executable_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import os
+    import subprocess
+    from ipd.commands.update_cmd import _upgrade_cli_package
+
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.setattr("shutil.which", lambda _name: "uv")
+    captured_env: dict[str, str] = {}
+
+    def _fake_run(*_args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        env = kwargs.get("env")
+        if isinstance(env, dict):
+            captured_env.update(env)
+        return subprocess.CompletedProcess(
+            args=["uv"],
+            returncode=1,
+            stdout="",
+            stderr="error: failed to replace ipd.exe (Access is denied. os error 5)",
+        )
+
+    monkeypatch.setattr("subprocess.run", _fake_run)
+    monkeypatch.delenv("MSYSTEM", raising=False)
+    with pytest.raises(IpdError) as exc_info:
+        _upgrade_cli_package("https://example.test/ipd_framework-2.1.0-py3-none-any.whl")
+    assert exc_info.value.code == "CLI_UPGRADE_LOCKED"
+    assert "uv tool install --force" in exc_info.value.message
+    if os.name == "nt":
+        assert "$env:UV_TOOL_BIN_DIR" in exc_info.value.message
+    assert captured_env.get("UV_TOOL_DIR") == str(tmp_path / ".ipd" / "tool")
+    assert captured_env.get("UV_TOOL_BIN_DIR") == str(tmp_path / ".ipd" / "bin")
+
+    monkeypatch.setenv("MSYSTEM", "MINGW64")
+    with pytest.raises(IpdError) as exc_bash:
+        _upgrade_cli_package("https://example.test/ipd_framework-2.1.0-py3-none-any.whl")
+    assert exc_bash.value.code == "CLI_UPGRADE_LOCKED"
+    assert "UV_TOOL_BIN_DIR=" in exc_bash.value.message
+    assert "$env:UV_TOOL_BIN_DIR" not in exc_bash.value.message
 
 
 def test_doctor_diagnostics_cover_uninitialized_invalid_and_stale(tmp_path: Path) -> None:
@@ -194,6 +286,9 @@ def test_version_offline_and_check(monkeypatch: pytest.MonkeyPatch) -> None:
     assert exc_info.value.exit_code == EXIT_NETWORK
 
     class _FakeResp:
+        def __init__(self, payload: object) -> None:
+            self._payload = payload
+
         def __enter__(self) -> "_FakeResp":
             return self
 
@@ -201,12 +296,33 @@ def test_version_offline_and_check(monkeypatch: pytest.MonkeyPatch) -> None:
             return None
 
         def read(self) -> bytes:
-            return json.dumps({"tag_name": "v2.1.0"}).encode("utf-8")
+            return json.dumps(self._payload).encode("utf-8")
 
-    monkeypatch.setattr("urllib.request.urlopen", lambda *_a, **_kw: _FakeResp())
-    checked = run_version(check=True)
-    assert checked["latest_version"] == "v2.1.0"
-    assert checked["update_available"] is True
+    # Older release v0.3.1 or pre-release v2.0-rc1 vs 2.0.0 must be False
+    monkeypatch.setattr("urllib.request.urlopen", lambda *_a, **_kw: _FakeResp({"tag_name": "v0.3.1"}))
+    older = run_version(check=True)
+    assert older["latest_version"] == "v0.3.1"
+    assert older["update_available"] is False
+
+    monkeypatch.setattr("urllib.request.urlopen", lambda *_a, **_kw: _FakeResp({"tag_name": "v2.0-rc1"}))
+    rc_older = run_version(check=True)
+    assert rc_older["update_available"] is False
+
+    # --pre selects highest non-draft release from list
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        lambda *_a, **_kw: _FakeResp(
+            [
+                {"tag_name": "v2.2.0-draft", "draft": True, "prerelease": True},
+                {"tag_name": "v2.1.0-rc1", "draft": False, "prerelease": True},
+                {"tag_name": "v0.3.1", "draft": False, "prerelease": False},
+            ]
+        ),
+    )
+    checked_pre = run_version(check=True, pre=True)
+    assert checked_pre["latest_version"] == "v2.1.0-rc1"
+    assert checked_pre["prerelease"] is True
+    assert checked_pre["update_available"] is True
 
 
 def test_init_docs_flag_conflict_and_cli_help_version(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

@@ -22,6 +22,7 @@ from ipd.commands.update_cmd import run_update
 from ipd.commands.version_cmd import run_version
 from ipd.envelope import emit_output, error_envelope, success_envelope
 from ipd.errors import EXIT_CONFLICT, EXIT_IO, EXIT_OK, IpdError
+from ipd.harnesses import register_and_install_harnesses
 
 
 class IpdArgumentParser(argparse.ArgumentParser):
@@ -81,6 +82,7 @@ def _build_parser() -> tuple[IpdArgumentParser, dict[str, argparse.ArgumentParse
     p_version = subparsers.add_parser("version", parents=[global_flags], help="Show CLI version and optionally check for updates")
     subparser_map["version"] = p_version
     p_version.add_argument("--check", action="store_true", help="Query GitHub Releases for newer version")
+    p_version.add_argument("--pre", action="store_true", help="Include pre-release versions when checking")
 
     p_help = subparsers.add_parser("help", parents=[global_flags], help="Show CLI or subcommand help")
     subparser_map["help"] = p_help
@@ -133,11 +135,20 @@ def _build_parser() -> tuple[IpdArgumentParser, dict[str, argparse.ArgumentParse
     p_search.add_argument("--symptom", default=None, help="Filter ADRs by symptom")
     p_search.add_argument("--parent", default=None, help="Filter items by parent NNNN ID")
 
-    p_update = subparsers.add_parser("update", parents=[global_flags], help="Check/apply CLI updates and refresh harness links")
+    p_update = subparsers.add_parser("update", parents=[global_flags], help="Upgrade standalone ipd CLI and refresh harness links")
     subparser_map["update"] = p_update
     p_update.add_argument("--check", action="store_true", help="Check for newer release without applying")
+    p_update.add_argument("--pre", action="store_true", help="Include pre-release versions (e.g. -rc1)")
     p_update.add_argument("--version", dest="target_version", default=None, help="Specific release tag")
-    p_update.add_argument("--force", action="store_true", help="Bypass clean git worktree check")
+    p_update.add_argument("--force", action="store_true", help="Reinstall target release even if current version is up to date")
+
+    p_harnesses = subparsers.add_parser("harnesses", parents=[global_flags], help="Install or refresh bundled ipd skill for agent harnesses")
+    subparser_map["harnesses"] = p_harnesses
+    p_harnesses.add_argument("--harnesses", default=None, help="Comma-separated harness subset (copilot,claude,antigravity)")
+    p_harnesses.add_argument("--home", default=None, help="Override home directory")
+    p_harnesses.add_argument("--source", default=None, help="Override skill source directory (defaults to bundled skill)")
+    p_harnesses.add_argument("--refresh-only", action="store_true", help="Refresh existing entries in ~/.ipd/harnesses.json")
+    p_harnesses.add_argument("--keep-legacy", action="store_true", help="Do not remove legacy v1 skill directories")
 
     return parser, subparser_map
 
@@ -192,7 +203,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif command == "doctor":
             data = run_doctor(repo)
         elif command == "version":
-            data = run_version(check=ns.check)
+            data = run_version(check=ns.check, pre=ns.pre)
         elif command == "help":
             if ns.topic is None:
                 help_text = parser.format_help()
@@ -247,8 +258,25 @@ def main(argv: Sequence[str] | None = None) -> int:
             data = run_update(
                 repo,
                 check=ns.check,
+                pre=ns.pre,
                 version=ns.target_version,
                 force=ns.force,
+                dry_run=dry_run,
+            )
+        elif command == "harnesses":
+            harness_list = (
+                [h.strip() for h in ns.harnesses.split(",") if h.strip()]
+                if ns.harnesses is not None
+                else None
+            )
+            home_path = Path(ns.home).expanduser().resolve() if ns.home else None
+            source_path = Path(ns.source) if ns.source else None
+            data = register_and_install_harnesses(
+                source_path,
+                harness_names=harness_list,
+                home=home_path,
+                remove_legacy_v1=not ns.keep_legacy,
+                refresh_only=ns.refresh_only,
                 dry_run=dry_run,
             )
         else:

@@ -8,15 +8,17 @@ Run the v2 installer (requires [`uv`](https://docs.astral.sh/uv/)):
 
 ```bash
 # Linux / macOS / WSL
-bash install.sh
+curl -fsSL https://raw.githubusercontent.com/dergachovda/ipd-framework/main/install.sh | bash
 ```
 
 ```powershell
 # Windows PowerShell
-.\install.ps1
+irm https://raw.githubusercontent.com/dergachovda/ipd-framework/main/install.ps1 | iex
 ```
 
-This installs the `ipd` CLI via `uv tool install`, links the single thin `ipd` skill for Copilot, Claude Code, and Antigravity, removes legacy v1 skills (`init-ipd`, `ipd-upgrade`, `ipd-upgrade-repo`), and writes `~/.ipd/harnesses.json`.
+(Or pass `--local` / `-Local` when running from a local repository checkout.)
+
+This installs the standalone `ipd` CLI into `~/.ipd/bin/` (`~/.ipd/tool/` env) onto `PATH`, writes `~/.ipd/VERSION`, materializes the bundled thin `ipd` skill into `~/.ipd/skills/ipd`, links it for Copilot, Claude Code, and Antigravity, removes legacy v1 skills (`init-ipd`, `ipd-upgrade`, `ipd-upgrade-repo`), and writes `~/.ipd/harnesses.json`.
 
 ## 2. Initialize v2 Metadata in an Existing Repo
 

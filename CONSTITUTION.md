@@ -51,7 +51,7 @@ This document defines the core concept, non-negotiable architectural principles,
 
 - **Python + `uv` First → Rust Port Later:** Build the v2 CLI first in Python + `uv` behind the strict `schema_version: 1` CLI/JSON contract in [SPEC.md](SPEC.md), backed by golden contract tests (`tests/fixtures/`). A future Rust port (`x86_64-unknown-linux-gnu`, `aarch64-apple-darwin`, `x86_64-pc-windows-msvc` via GitHub Actions) must pass the identical golden test suite.
 - **Cross-Platform Runtime Rules:** Zero Git Bash / MSYS2 runtime dependency on Windows. Never invoke commands via shell strings — use `subprocess` / Rust `Command` arg arrays only. Normalize all paths as POSIX, format all timestamps as ISO-8601 UTC, and refresh harness links atomically (`ln -sfn`) with a copy fallback for Windows/WSL.
-- **Self-Update:** `ipd update` checks the GitHub Releases API (`releases/latest`), verifies a clean `git status` when updating a local clone, updates the binary/package, and refreshes registered harnesses from `~/.ipd/harnesses.json`.
+- **Self-Update:** `ipd update` checks the GitHub Releases API (`releases/latest` or pre-releases with `--pre`), compares versions semantically (`latest > current`), upgrades the standalone `ipd` CLI package inside `~/.ipd/` (`~/.ipd/bin/`, `~/.ipd/tool/`) via `uv tool install --force`, and refreshes `~/.ipd/VERSION`, `~/.ipd/skills/ipd`, and registered harnesses from `~/.ipd/harnesses.json` with zero dependency on any local repository checkout.
 
 ---
 

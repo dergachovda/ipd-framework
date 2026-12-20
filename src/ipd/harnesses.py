@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.resources
 import json
 import os
 import shutil
@@ -10,7 +11,7 @@ import sys
 from pathlib import Path
 from typing import Any, Sequence
 
-from ipd import SCHEMA_VERSION
+from ipd import SCHEMA_VERSION, __version__
 from ipd.envelope import emit_output, error_envelope, success_envelope
 from ipd.errors import EXIT_CONFLICT, EXIT_IO, EXIT_OK, IpdError
 from ipd.paths import to_posix
@@ -18,13 +19,71 @@ from ipd.paths import to_posix
 LEGACY_V1_SKILLS = ("init-ipd", "ipd-upgrade", "ipd-upgrade-repo")
 
 
+def default_ipd_home(home: Path | None = None) -> Path:
+    """Return the user-level IPD directory (~/.ipd)."""
+    base = home if home is not None else Path.home()
+    return base / ".ipd"
+
+
+def default_tool_dir(home: Path | None = None) -> Path:
+    """Return the isolated uv tool environment directory (~/.ipd/tool)."""
+    return default_ipd_home(home) / "tool"
+
+
+def default_bin_dir(home: Path | None = None) -> Path:
+    """Return the standalone CLI binary directory (~/.ipd/bin)."""
+    return default_ipd_home(home) / "bin"
+
+
+def default_version_file(home: Path | None = None) -> Path:
+    """Return the plain-text installed version reference path (~/.ipd/VERSION)."""
+    return default_ipd_home(home) / "VERSION"
+
+
+def write_installed_version(home: Path | None = None, *, dry_run: bool = False) -> Path:
+    """Write the installed ipd CLI version to ~/.ipd/VERSION."""
+    target = default_version_file(home).expanduser().resolve()
+    if not dry_run:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(f"{__version__}\n", encoding="utf-8")
+    return target
+
+
 def default_harnesses_config_path(home: Path | None = None) -> Path:
     """Return IPD_HARNESSES_CONFIG if set, else ~/.ipd/harnesses.json."""
     override = os.environ.get("IPD_HARNESSES_CONFIG", "").strip()
     if override:
         return Path(override).expanduser()
-    base = home if home is not None else Path.home()
-    return base / ".ipd" / "harnesses.json"
+    return default_ipd_home(home) / "harnesses.json"
+
+
+def default_skill_store_dir(home: Path | None = None) -> Path:
+    """Return the canonical user-owned skill directory (~/.ipd/skills/ipd)."""
+    return default_ipd_home(home) / "skills" / "ipd"
+
+
+def read_bundled_skill_text() -> str:
+    """Read the thin ipd SKILL.md bundled inside the ipd package."""
+    try:
+        resource = importlib.resources.files("ipd").joinpath("assets", "skills", "ipd", "SKILL.md")
+        return resource.read_text(encoding="utf-8")
+    except (OSError, FileNotFoundError, ModuleNotFoundError) as exc:
+        raise IpdError("FS_ERROR", f"Bundled ipd SKILL.md missing from package: {exc}", EXIT_IO) from exc
+
+
+def materialize_bundled_skill(
+    dest: Path | None = None,
+    *,
+    home: Path | None = None,
+    dry_run: bool = False,
+) -> Path:
+    """Write the bundled thin ipd skill into ~/.ipd/skills/ipd (or dest)."""
+    target = (dest if dest is not None else default_skill_store_dir(home)).expanduser().resolve()
+    text = read_bundled_skill_text()
+    if not dry_run:
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "SKILL.md").write_text(text, encoding="utf-8")
+    return target
 
 
 def default_harness_targets(home: Path | None = None) -> dict[str, Path]:
@@ -113,41 +172,102 @@ def _remove_path(path: Path) -> None:
 
 
 def register_and_install_harnesses(
-    source: Path,
+    source: Path | None = None,
     *,
     harness_names: Sequence[str] | None = None,
     home: Path | None = None,
     cfg_path: Path | None = None,
     remove_legacy_v1: bool = True,
+    refresh_only: bool = False,
     dry_run: bool = False,
 ) -> dict[str, Any]:
     """Install/link thin ipd skill for selected harnesses and record ~/.ipd/harnesses.json."""
-    resolved_source = source.expanduser().resolve()
-    if not resolved_source.exists():
-        raise IpdError("FS_ERROR", f"Skill source does not exist: {to_posix(resolved_source)}", EXIT_IO)
+    if source is None:
+        resolved_source = materialize_bundled_skill(home=home, dry_run=dry_run)
+    else:
+        resolved_source = source.expanduser().resolve()
+        if not resolved_source.exists():
+            raise IpdError("FS_ERROR", f"Skill source does not exist: {to_posix(resolved_source)}", EXIT_IO)
 
     targets = default_harness_targets(home)
-    selected_names = list(harness_names) if harness_names is not None else list(targets.keys())
-    unknown = [name for name in selected_names if name not in targets]
-    if unknown:
-        raise IpdError(
-            "INVALID_ARGS",
-            f"Unknown harness name(s): {', '.join(unknown)}; expected {', '.join(targets)}",
-            EXIT_CONFLICT,
-        )
+    if harness_names is not None:
+        unknown = [name for name in harness_names if name not in targets]
+        if unknown:
+            raise IpdError(
+                "INVALID_ARGS",
+                f"Unknown harness name(s): {', '.join(unknown)}; expected {', '.join(targets)}",
+                EXIT_CONFLICT,
+            )
 
     resolved_cfg, existing_entries = load_harnesses_config(home, cfg_path=cfg_path)
 
-    installed: list[dict[str, str]] = []
+    if refresh_only:
+        selected_set = set(harness_names) if harness_names is not None else None
+        installed: list[dict[str, str]] = []
+        merged_entries: list[dict[str, Any]] = []
+
+        for entry in existing_entries:
+            name = str(entry.get("name", "unknown"))
+            target_raw = entry.get("target")
+            if not target_raw or (selected_set is not None and name not in selected_set):
+                merged_entries.append(entry)
+                continue
+
+            target = Path(str(target_raw)).expanduser()
+            if source is None and name in targets:
+                entry_source = resolved_source
+            elif source is not None:
+                entry_source = resolved_source
+            else:
+                src_raw = entry.get("source")
+                if not src_raw:
+                    raise IpdError("FS_ERROR", f"Harness source missing for {name}: <unset>", EXIT_IO)
+                candidate = Path(str(src_raw)).expanduser()
+                if not candidate.exists():
+                    raise IpdError("FS_ERROR", f"Harness source missing for {name}: {to_posix(candidate)}", EXIT_IO)
+                entry_source = candidate.resolve()
+
+            method = "dry_run" if dry_run else refresh_harness_link(entry_source, target)
+            installed.append(
+                {
+                    "name": name,
+                    "source": to_posix(entry_source),
+                    "target": to_posix(target),
+                    "method": method,
+                }
+            )
+            merged_entries.append(
+                {
+                    **entry,
+                    "name": name,
+                    "source": to_posix(entry_source),
+                    "target": to_posix(target),
+                }
+            )
+
+        if not dry_run and merged_entries:
+            save_harnesses_config(resolved_cfg, merged_entries)
+        version_file = write_installed_version(home=home, dry_run=dry_run)
+
+        return {
+            "dry_run": dry_run,
+            "refresh_only": True,
+            "version": __version__,
+            "version_file": to_posix(version_file),
+            "config_path": to_posix(resolved_cfg),
+            "source": to_posix(resolved_source),
+            "installed": installed,
+            "removed_legacy": [],
+        }
+
+    selected_names = list(harness_names) if harness_names is not None else list(targets.keys())
+    installed = []
     removed_legacy: list[str] = []
     new_entries_by_name: dict[str, dict[str, Any]] = {}
 
     for name in selected_names:
         target = targets[name]
-        if dry_run:
-            method = "dry_run"
-        else:
-            method = refresh_harness_link(resolved_source, target)
+        method = "dry_run" if dry_run else refresh_harness_link(resolved_source, target)
 
         installed.append(
             {
@@ -172,7 +292,7 @@ def register_and_install_harnesses(
                     if not dry_run:
                         _remove_path(legacy_path)
 
-    merged_entries: list[dict[str, Any]] = []
+    merged_entries = []
     seen_names: set[str] = set()
     for entry in existing_entries:
         ename = str(entry.get("name", ""))
@@ -189,9 +309,13 @@ def register_and_install_harnesses(
 
     if not dry_run:
         save_harnesses_config(resolved_cfg, merged_entries)
+    version_file = write_installed_version(home=home, dry_run=dry_run)
 
     return {
         "dry_run": dry_run,
+        "refresh_only": False,
+        "version": __version__,
+        "version_file": to_posix(version_file),
         "config_path": to_posix(resolved_cfg),
         "source": to_posix(resolved_source),
         "installed": installed,
@@ -210,8 +334,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument(
         "--source",
-        default=str(Path(__file__).resolve().parents[1] / "skills" / "ipd"),
-        help="Path to thin ipd skill directory",
+        default=None,
+        help="Path to thin ipd skill directory (defaults to bundled skill -> ~/.ipd/skills/ipd)",
     )
     parser.add_argument(
         "--harnesses",
@@ -219,6 +343,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Comma-separated harness subset (copilot,claude,antigravity)",
     )
     parser.add_argument("--home", default=None, help="Override home directory")
+    parser.add_argument("--refresh-only", action="store_true", help="Refresh existing entries in ~/.ipd/harnesses.json")
     parser.add_argument("--keep-legacy", action="store_true", help="Do not remove legacy v1 skill directories")
     parser.add_argument("--dry-run", action="store_true", help="Preview changes without mutating disk")
     parser.add_argument("--json", dest="as_json", action="store_true", help="Emit JSON envelope on stdout")
@@ -230,13 +355,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         else None
     )
     home_path = Path(ns.home).expanduser().resolve() if ns.home else None
+    source_path = Path(ns.source) if ns.source else None
 
     try:
         data = register_and_install_harnesses(
-            Path(ns.source),
+            source_path,
             harness_names=harness_list,
             home=home_path,
             remove_legacy_v1=not ns.keep_legacy,
+            refresh_only=ns.refresh_only,
             dry_run=ns.dry_run,
         )
     except IpdError as exc:
