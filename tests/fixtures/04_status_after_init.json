@@ -1,0 +1,30 @@
+{
+  "description": "ipd status returns next_id, in_progress, open_items, and stale_locks after init",
+  "setup": {
+    "git": true
+  },
+  "steps": [
+    {
+      "args": ["init", "--json"],
+      "expect_exit": 0
+    },
+    {
+      "args": ["status", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "status",
+        "data": {
+          "next_id": "0001",
+          "storage_mode": "local",
+          "adr_dir": "docs/adr",
+          "in_progress": [],
+          "open_items": [],
+          "stale_locks": []
+        },
+        "error": null
+      }
+    }
+  ]
+}

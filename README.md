@@ -1,94 +1,93 @@
 # ipd-framework
 
-A lightweight, AI-friendly **Ideas → Plans → Decisions** workflow you can drop into any repository in seconds.
+A standalone **IPD (Ideas → Plans → Decisions) + SDD (Spec-Driven Development)** CLI and thin agent skill.
 
-Inspired by the [llm-wiki pattern](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) by Andrej Karpathy — a self-contained `AGENTS.md` manifest is all an LLM needs to operate the full workflow correctly.
+See [CONSTITUTION.md](CONSTITUTION.md) for architectural principles and [SPEC.md](SPEC.md) for the `schema_version: 1` CLI/JSON contract. Upgrading from v1 (`0.4.0`)? See [MIGRATION.md](MIGRATION.md).
 
-## The Concept
+## Core Concept (Inversion of Control)
 
-Every piece of work follows a three-stage lifecycle:
-
-```
-.ipd/ideas/NNNN-<slug>.md  →  .ipd/plans/NNNN-<slug>.md  →  .ipd/decisions/NNNN-<slug>.md
-```
-
-All three stages share **one atomic NNNN ID** claimed at idea creation. The entire workflow lives in a hidden, gitignored `.ipd/` folder — like `.vscode/` or `.idea/` — so your project tree stays clean.
-
-## Quick Start
-
-### Via Copilot CLI skill (after install)
-
-```
-init-ipd                              # one-time setup — scaffolds ./.ipd/
-/ipd new "your idea title"            # runtime — claims an ID, writes idea file
-/ipd plan 0007                        # runtime — turns an idea into a plan
-/ipd work 0007                        # runtime — start working on a plan
-/ipd done 0007                        # runtime — finish: writes the ADR, updates log
-/ipd status                           # runtime — what's in progress?
-```
-
-`init-ipd` scaffolds the folder; `ipd` (invoked as `/ipd …`) is the runtime that operates the workflow. They are complementary — `init-ipd` once per repo, then `/ipd` from then on.
-
-### Via script
-
-```bash
-bash src/scripts/init-ipd.sh [--dir <path>] [--project <name>] [--owner <name>]
-```
-
-Both default to the current working directory.
-
-## What Gets Scaffolded
-
-```
-.ipd/                         ← gitignored by default
-  AGENTS.md                   ← standalone agent manifest (the full workflow spec)
-  ideas/
-    0000-template.md
-  plans/
-    0000-template.md
-  decisions/
-    0000-template.md
-  log.md                      ← index of all work items
-  nextid                      ← atomic counter (seeded at 0001)
-  scripts/
-    get-next-ipd-id.sh        ← claim the next ID atomically
-    session-status.sh         ← show active session slots
-  .sessions/                  ← local session claim files (transient)
-```
-
-`.ipd/` is appended to the target repo's `.gitignore` automatically.
-
-## The Workflow (Human)
-
-1. **New idea** → run `get-next-ipd-id.sh`, create `.ipd/ideas/NNNN-slug.md`
-2. **Ready to implement** → create `.ipd/plans/NNNN-slug.md` (same NNNN)
-3. **Done** → write `.ipd/decisions/NNNN-slug.md` (same NNNN), update log
-
-## The Workflow (LLM Agent)
-
-Open an LLM session in your repo and say:
-
-| Say this... | What happens |
-|-------------|-------------|
-| `new idea: <concept>` | Agent claims an ID, writes the idea file, updates log |
-| `plan NNNN` | Agent creates the plan file for an existing idea |
-| `what's in progress?` | Agent reads `.ipd/log.md`, reports active items |
-| `mark NNNN done` | Agent writes the ADR, closes out the work item |
-
-The full agent rules live in `.ipd/AGENTS.md` — the LLM reads that file to know exactly how to operate.
+- **Target repositories stay IPD-agnostic:** only `AGENTS.md`, `SPEC.md` (system truth), and `docs/adr/` (immutable decision history) are committed project truth.
+- **Deterministic CLI engine:** the standalone `ipd` CLI owns locking (`.ipd/nextid.lock`), monotonic `NNNN` ID allocation, YAML frontmatter updates, decomposition (`ipd split`), lifecycle transitions, index generation (`index.json` + `log.md`), health diagnostics (`ipd doctor`), search, and harness link refreshes.
+- **Single thin user-level skill:** one concise `ipd` skill delegates `/ipd` agent workflows to `ipd --json <subcommand>` — no per-repo `.ipd/scripts/` or `.sessions/` clutter.
+- **Git-policy neutral:** `ipd` never prescribes commit formats or runs `git add`/`git commit` in target repositories.
 
 ## Install
 
+Requires Python 3.11+ and [`uv`](https://docs.astral.sh/uv/).
+
 ```bash
-# Copy the init-ipd skill to ~/.copilot/skills/
-bash install.sh
+# Linux / macOS / WSL (latest GitHub Release)
+curl -fsSL https://raw.githubusercontent.com/dergachovda/ipd-framework/main/install.sh | bash
 ```
 
-## Commit Convention
+```powershell
+# Windows PowerShell (latest GitHub Release)
+irm https://raw.githubusercontent.com/dergachovda/ipd-framework/main/install.ps1 | iex
+```
 
+From a local checkout (e.g., for contributors testing uncommitted changes):
+
+```bash
+bash install.sh --local
 ```
-[NNNN]: short description   ← 1–7 words, lowercase, no full stop
+
+```powershell
+.\install.ps1 -Local
 ```
+
+This installs the standalone `ipd` CLI into `~/.ipd/bin/` (with its isolated `uv` environment in `~/.ipd/tool/`) onto `PATH`, writes `~/.ipd/VERSION`, materializes the bundled thin `ipd` skill to `~/.ipd/skills/ipd`, links it for Copilot (`~/.copilot/skills/ipd`), Claude Code (`~/.claude/skills/ipd`), and Antigravity (`~/.gemini/config/skills/ipd`), removes legacy v1 skills, and records `~/.ipd/harnesses.json` (with zero references to any local checkout).
+
+## CLI Commands
+
+Global flags: `--json`, `--repo <path>`, `--dry-run`, `-v`/`--version`, `-h`/`--help`.
+
+| Command | Purpose |
+|---|---|
+| `ipd init [--adr-dir <path>] [--local \| --committed] [--no-git] [--agents] [--spec] [--readme] [--docs] [--adr]` | Idempotently initialize `.ipd/` (git-excluded via `.git/info/exclude` by default, or tracked with `--committed`) |
+| `ipd doctor` | Read-only health diagnostics for `.ipd/`, Git ignore rules, `AGENTS.md` / `SPEC.md` / `README.md` / `docs/adr/`, `AGENTS.md` doc links, and `docs/adr/index.md` |
+| `ipd status` | Show `next_id`, `in_progress`, `open_items` (with child progress), and `stale_locks` |
+| `ipd next-id <slug> --title "<text>" [--tag <t> ...]` | Atomically claim the next `NNNN` ID and create `.ipd/10_ideas/<NNNN>-<slug>.md` |
+| `ipd plan <NNNN> [--start]` | Create `.ipd/20_plans/<NNNN>-<slug>.md` and set status to `planned` (or `in_progress` with `--start`) |
+| `ipd split <NNNN> --child "<slug>:<title>" [--kind idea\|plan] [--from-json <path\|->]` | Decompose an oversized item into flat `NNNN` child items linked via `parent`/`children` |
+| `ipd set-status <NNNN> <status> [--reason "<text>"]` | Update status (`idea`, `planned`, `in_progress`, `dropped`, `rejected`, `wont_fix`) |
+| `ipd close <NNNN> --title "<text>" [--spec-impact none\|minor\|breaking] [--supersedes <NNNN>] [--force]` | Enforce open-children guardrail, write ADR to `adr_dir`, mark item `implemented` |
+| `ipd sync [--check]` | Regenerate `.ipd/index.json`, `.ipd/log.md`, `.ipd/30_decisions/index.md`, and `<adr_dir>/index.md` from YAML frontmatter (or exit `3` on drift with `--check`) |
+| `ipd migrate` | Upgrade a legacy `.ipd/` layout (`ideas/`, `plans/`) to stage-ordered subfolders |
+| `ipd search [--query "<text>"] [--status <state>] [--tag <t>] [--symptom <s>] [--parent <NNNN>] [--include-raws] [--include-docs] [--all]` | Search work items, ADRs, and optionally `.ipd/00_raws/` / `.ipd/40_docs/` |
+| `ipd version [--check] [--pre]` | Show CLI/schema version and optionally check GitHub Releases |
+| `ipd update [--check] [--pre] [--version <tag>] [--force]` | Upgrade standalone `ipd` CLI from GitHub Releases and refresh `~/.ipd/skills/ipd` + harnesses |
+| `ipd harnesses [--harnesses <list>] [--refresh-only] [--keep-legacy]` | Materialize bundled `ipd` skill to `~/.ipd/skills/ipd` and link/refresh harnesses |
+| `ipd help [command]` | Show CLI or subcommand usage help |
+
+## Target Repository Layout
+
+```text
+AGENTS.md                  # Repository conventions & agent guidance (links SPEC.md & docs/adr/index.md)
+SPEC.md                    # System truth (current verified behavior)
+docs/adr/                  # Committed immutable ADRs (<NNNN>-<slug>.md)
+  index.md                 # Generated IPD-agnostic ADR index table
+.ipd/                      # Git-excluded by default (.git/info/exclude), or committed via --committed
+  config.json              # schema_version: 1, adr_dir, storage_mode, layout
+  nextid                   # Monotonic 4-digit counter
+  nextid.lock              # Transient lock (ignored in .gitignore when committed)
+  index.json               # Generated machine-readable index
+  log.md                   # Generated markdown summary table
+  00_raws/                 # Freeform raw notes & scratch thoughts
+  10_ideas/                # Work-item ideas (<NNNN>-<slug>.md)
+  20_plans/                # Work-item plans (<NNNN>-<slug>.md)
+  30_decisions/            # Decisions reference stage
+    index.md               # Generated mapping table (NNNN items <-> docs/adr/)
+  40_docs/                 # Freeform working/staging documentation
+```
+
+## Development & Golden Contract Tests
+
+```bash
+uv sync --dev
+uv run pytest -v
+```
+
+All CLI contracts under `tests/fixtures/*.json` are verified via subprocess execution (`IPD_BIN` override supported for future ports).
 
 ## Owner
 

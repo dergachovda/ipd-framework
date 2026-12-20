@@ -1,0 +1,23 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ipd-framework"
+version = "2.0.1"
+description = "Standalone IPD (Ideas -> Plans -> Decisions) CLI engine"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+ipd = "ipd.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ipd"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

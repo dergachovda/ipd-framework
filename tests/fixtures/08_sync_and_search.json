@@ -1,0 +1,58 @@
+{
+  "description": "sync --check detects manual frontmatter drift, sync repairs index/log, and search filters items",
+  "setup": {
+    "git": true
+  },
+  "steps": [
+    {
+      "args": ["init", "--json"],
+      "expect_exit": 0
+    },
+    {
+      "args": ["next-id", "alpha-item", "--title", "Alpha item", "--tag", "cli", "--json"],
+      "expect_exit": 0
+    },
+    {
+      "write_files": {
+        ".ipd/log.md": "# Corrupted manual edit\n"
+      },
+      "args": ["sync", "--check", "--json"],
+      "expect_exit": 3,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": false,
+        "command": "sync",
+        "error": {"code": "DRIFT_DETECTED"}
+      }
+    },
+    {
+      "args": ["sync", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "sync",
+        "data": {
+          "items_count": 1,
+          "drifted": true
+        }
+      }
+    },
+    {
+      "args": ["sync", "--check", "--json"],
+      "expect_exit": 0
+    },
+    {
+      "args": ["search", "--tag", "cli", "--query", "alpha", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "search",
+        "data": {
+          "total": 1
+        }
+      }
+    }
+  ]
+}

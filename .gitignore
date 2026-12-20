@@ -4,6 +4,9 @@
 node_modules/
 __pycache__/
 *.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
 
-# IPD workflow — local-only, like .vscode/ or .idea/
-.ipd/

@@ -1,0 +1,49 @@
+{
+  "description": "ipd harnesses materializes bundled skill into ~/.ipd/skills/ipd and refreshes ~/.ipd/harnesses.json",
+  "setup": {},
+  "steps": [
+    {
+      "args": ["harnesses", "--home", ".", "--harnesses", "copilot,antigravity", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "harnesses",
+        "data": {
+          "dry_run": false,
+          "refresh_only": false
+        },
+        "error": null
+      },
+      "expect_files_exist": [
+        ".ipd/VERSION",
+        ".ipd/skills/ipd/SKILL.md",
+        ".ipd/harnesses.json",
+        ".copilot/skills/ipd/SKILL.md",
+        ".gemini/config/skills/ipd/SKILL.md"
+      ],
+      "expect_file_contains": {
+        ".ipd/VERSION": "2.0.1",
+        ".ipd/harnesses.json": ".ipd/skills/ipd"
+      }
+    },
+    {
+      "args": ["harnesses", "--home", ".", "--refresh-only", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "harnesses",
+        "data": {
+          "dry_run": false,
+          "refresh_only": true
+        },
+        "error": null
+      },
+      "expect_files_exist": [
+        ".copilot/skills/ipd/SKILL.md",
+        ".gemini/config/skills/ipd/SKILL.md"
+      ]
+    }
+  ]
+}

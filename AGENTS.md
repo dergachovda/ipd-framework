@@ -2,27 +2,22 @@
 
 ## Project Overview
 
-`ipd-framework` scaffolds the IPD (Ideas → Plans → Decisions) workflow into any repository and ships the `/ipd` runtime skill that operates it.
+`ipd-framework` ships the standalone `ipd` CLI (Ideas → Plans → Decisions + SDD) and the single thin user-level `ipd` skill that delegates `/ipd` workflows to it.
 
-## Available Skills
+## Governing Documents
 
-| Skill | Description | Source |
-|-------|-------------|--------|
-| `init-ipd` | Scaffold the `.ipd/` folder, scripts, and templates into a target repo. | [src/skills/init-ipd/SKILL.md](src/skills/init-ipd/SKILL.md) |
-| `ipd` | Runtime router: detects a gitignored `./.ipd/`, loads its `AGENTS.md`, and dispatches `/ipd <subcommand>`. | [src/skills/ipd/SKILL.md](src/skills/ipd/SKILL.md) |
-
-## Available Workflows
-
-| Workflow | Description | Instructions |
-|----------|-------------|--------------|
-| IPD | Ideas → Plans → Decisions tracking | [.ipd/AGENTS.md](.ipd/AGENTS.md) |
+| Document | Purpose | Source |
+|---|---|---|
+| Constitution | Core concept, Inversion-of-Control principles, layer responsibilities, and tooling strategy. | [CONSTITUTION.md](CONSTITUTION.md) |
+| Specification | `schema_version: 1` CLI/JSON contract, storage layout, and golden test requirements. | [SPEC.md](SPEC.md) |
+| Architecture Decisions | Recorded architectural decisions and rationale. | [docs/adr/index.md](docs/adr/index.md) |
+| Migration | Upgrade guide from v1 (`0.4.0`) to v2 (`2.0.0`). | [MIGRATION.md](MIGRATION.md) |
 
 ## Tech Stack & Conventions
 
-- Skills: `bash`, portable POSIX — no external deps
-- `VERSION` — plain text semantic version; bump on release
+- CLI engine: Python 3.11+ stdlib only (`dependencies = []`), managed via `uv` ([pyproject.toml](pyproject.toml))
+- Verification: `uv run pytest -v` (unit + subprocess golden contract tests in `tests/fixtures/`) and `uv run ipd --help`
+- `VERSION` — plain text semantic version; keep in sync with `pyproject.toml` and `src/ipd/__init__.py`
 - `CHANGELOG.md` — follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - **Never commit without explicit owner approval.** Stage with `git add`, summarize, stop and wait.
 - **Commit format:** `[NNNN]: short description` — 1–7 words, lowercase, no full stop
-- When modifying `src/scripts/`, verify `src/templates/AGENTS.md` stays consistent
-

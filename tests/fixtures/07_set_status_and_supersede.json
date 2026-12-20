@@ -1,0 +1,54 @@
+{
+  "description": "set-status rejects implemented directly; close --supersedes updates only old ADR frontmatter while preserving body",
+  "setup": {
+    "git": true
+  },
+  "steps": [
+    {
+      "args": ["init", "--json"],
+      "expect_exit": 0
+    },
+    {
+      "args": ["next-id", "first-choice", "--title", "First choice", "--json"],
+      "expect_exit": 0
+    },
+    {
+      "args": ["set-status", "0001", "implemented", "--json"],
+      "expect_exit": 2,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": false,
+        "command": "set-status",
+        "error": {"code": "USE_CLOSE"}
+      }
+    },
+    {
+      "args": ["close", "0001", "--title", "Use option A", "--json"],
+      "expect_exit": 0
+    },
+    {
+      "args": ["next-id", "second-choice", "--title", "Second choice", "--json"],
+      "expect_exit": 0
+    },
+    {
+      "args": ["close", "0002", "--title", "Use option B", "--supersedes", "0001", "--spec-impact", "breaking", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "close",
+        "data": {
+          "id": "0002",
+          "spec_impact": "breaking",
+          "supersedes": "0001"
+        }
+      },
+      "expect_files_exist": ["docs/adr/index.md"],
+      "expect_file_contains": {
+        "docs/adr/0001-first-choice.md": "superseded_by: \"0002\"",
+        "docs/adr/0002-second-choice.md": "supersedes: \"0001\"",
+        "docs/adr/index.md": "| 0001 | superseded |"
+      }
+    }
+  ]
+}
