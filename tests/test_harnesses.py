@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -193,3 +196,75 @@ def test_thin_skill_bundled_and_legacy_skills_removed() -> None:
     assert 3 <= len(non_empty_lines) <= 10
 
     assert not (REPO_ROOT / "src" / "skills").exists()
+
+
+def test_install_ps1_no_bom_ascii_and_parses_cleanly() -> None:
+    install_ps1 = REPO_ROOT / "install.ps1"
+    raw = install_ps1.read_bytes()
+    assert not raw.startswith(b"\xef\xbb\xbf"), "install.ps1 must not have a UTF-8 BOM (breaks irm ... | iex in PS 5.1)"
+    text = raw.decode("ascii")
+    assert "function Invoke-Native" in text
+
+    if sys.platform == "win32" and shutil.which("powershell"):
+        parse_cmd = (
+            "$errors = $null; $tokens = $null; "
+            f"$content = [System.IO.File]::ReadAllText('{install_ps1}'); "
+            "[void][System.Management.Automation.Language.Parser]::ParseInput($content, [ref]$tokens, [ref]$errors); "
+            "if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }"
+        )
+        parsed = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", parse_cmd],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        assert parsed.returncode == 0, parsed.stderr or parsed.stdout
+
+        help_file = subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(install_ps1), "-Help"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        assert help_file.returncode == 0, help_file.stderr
+        assert "Usage: install.ps1" in help_file.stdout
+
+        iex_cmd = (
+            f"$content = [System.IO.File]::ReadAllText('{install_ps1}'); "
+            "& ([scriptblock]::Create($content)) -Help"
+        )
+        help_iex = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", iex_cmd],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        assert help_iex.returncode == 0, help_iex.stderr
+        assert "Usage: install.ps1" in help_iex.stdout
+
+
+def test_install_sh_shebang_no_bom_and_syntax() -> None:
+    install_sh = REPO_ROOT / "install.sh"
+    raw = install_sh.read_bytes()
+    assert not raw.startswith(b"\xef\xbb\xbf"), "install.sh must not have a UTF-8 BOM"
+    assert raw.startswith(b"#!/usr/bin/env bash"), "install.sh must start with bash shebang"
+
+    if sys.platform != "win32" and shutil.which("bash"):
+        assert b"\r\n" not in raw, "install.sh must use LF line endings on Unix"
+
+        syntax = subprocess.run(
+            ["bash", "-n", str(install_sh)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        assert syntax.returncode == 0, syntax.stderr
+
+        help_res = subprocess.run(
+            ["bash", str(install_sh), "--help"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        assert help_res.returncode == 0, help_res.stderr
+        assert "Usage: install.sh" in help_res.stdout

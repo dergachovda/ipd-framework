@@ -1,4 +1,4 @@
-﻿# install.ps1 — install the standalone ipd CLI into ~/.ipd/bin & ~/.ipd/tool and materialize ~/.ipd/skills/ipd
+# install.ps1 - install the standalone ipd CLI into ~/.ipd/bin and ~/.ipd/tool and materialize ~/.ipd/skills/ipd
 [CmdletBinding()]
 param(
     [switch]$Local,
@@ -11,6 +11,34 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+
+function Invoke-Native {
+    param(
+        [Parameter(Mandatory = $true)][string]$Command,
+        [string[]]$Arguments = @(),
+        [switch]$IgnoreExitCode,
+        [switch]$Quiet
+    )
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        if ($Quiet) {
+            & $Command @Arguments 2>$null | Out-Null
+        }
+        else {
+            & $Command @Arguments
+        }
+        $code = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $prevEap
+    }
+    if ($IgnoreExitCode) {
+        $global:LASTEXITCODE = 0
+        return 0
+    }
+    return $code
+}
 
 if ($Help) {
     Write-Host @"
@@ -28,7 +56,7 @@ Options:
   -DryRun              Preview harness registration without mutating disk
   -Help                Show this help message
 "@
-    exit 0
+    return
 }
 
 $RepoOwner = "dergachovda"
@@ -46,8 +74,7 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
 }
 
 # Remove any prior default-location uv tool install so it cannot shadow ~/.ipd/bin/ipd
-& uv tool uninstall ipd-framework 2>$null | Out-Null
-$global:LASTEXITCODE = 0
+Invoke-Native -Command "uv" -Arguments @("tool", "uninstall", "ipd-framework") -IgnoreExitCode -Quiet | Out-Null
 
 New-Item -ItemType Directory -Path $IpdHome, $IpdToolDir, $IpdBinDir -Force | Out-Null
 $prevToolDir = $env:UV_TOOL_DIR
@@ -67,8 +94,8 @@ try {
         $tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("ipd-build-" + [System.Guid]::NewGuid().ToString("N"))
         New-Item -ItemType Directory -Path $tmpDir | Out-Null
         try {
-            & uv build --wheel --out-dir $tmpDir $scriptDir
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $rc = Invoke-Native -Command "uv" -Arguments @("build", "--wheel", "--out-dir", $tmpDir, $scriptDir)
+            if ($rc -ne 0) { exit $rc }
 
             $wheel = Get-ChildItem -Path $tmpDir -Filter "ipd_framework-*.whl" | Select-Object -First 1
             if (-not $wheel) {
@@ -76,8 +103,8 @@ try {
                 exit 1
             }
 
-            & uv tool install --force $wheel.FullName
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $rc = Invoke-Native -Command "uv" -Arguments @("tool", "install", "--force", $wheel.FullName)
+            if ($rc -ne 0) { exit $rc }
         }
         finally {
             Remove-Item -Path $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -121,8 +148,8 @@ try {
             "git+$RepoGitUrl@$($release.tag_name)"
         }
 
-        & uv tool install --force $installSpec
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $rc = Invoke-Native -Command "uv" -Arguments @("tool", "install", "--force", $installSpec)
+        if ($rc -ne 0) { exit $rc }
     }
 
     $ipdCmd = Join-Path $IpdBinDir "ipd.exe"
@@ -137,7 +164,7 @@ try {
     $pathNeedsUpdate = $false
     $ipdCommand = Get-Command ipd -ErrorAction SilentlyContinue
     if (-not $ipdCommand -or ((Split-Path -Parent $ipdCommand.Source) -ne $IpdBinDir)) {
-        & uv tool update-shell | Out-Null
+        Invoke-Native -Command "uv" -Arguments @("tool", "update-shell") -IgnoreExitCode -Quiet | Out-Null
         $pathNeedsUpdate = $true
     }
 
@@ -152,8 +179,8 @@ try {
         $harnessArgs += "--dry-run"
     }
 
-    & $ipdCmd @harnessArgs
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    $rc = Invoke-Native -Command $ipdCmd -Arguments $harnessArgs
+    if ($rc -ne 0) { exit $rc }
 
     Write-Host ""
     Write-Host "Installed standalone ipd CLI: $ipdCmd"

@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
+## [2.0.2] - 2026-12-20
+
+### Fixed
+- Removed the UTF-8 BOM and non-ASCII character from `install.ps1` so `irm .../install.ps1 | iex` parses cleanly in Windows PowerShell 5.1.
+- Wrapped native `uv` and `ipd` calls in `install.ps1` with `Invoke-Native` (`$ErrorActionPreference = "Continue"`) so stderr output from `uv tool uninstall` / `uv tool install` / `uv tool update-shell` does not abort Windows PowerShell 5.1 with `NativeCommandError`.
+
 ## [2.0.1] - 2026-12-20
 
 ### Changed
