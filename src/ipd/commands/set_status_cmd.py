@@ -38,7 +38,7 @@ def run_set_status(
             EXIT_CONFLICT,
         )
 
-    idea_path, plan_path = find_item_files(repo, clean_id)
+    idea_path, plan_path = find_item_files(repo, clean_id, cfg)
     if idea_path is None and plan_path is None:
         raise IpdError("NOT_FOUND", f"Work item {clean_id} not found", EXIT_CONFLICT)
 

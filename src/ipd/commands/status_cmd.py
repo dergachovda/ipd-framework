@@ -84,6 +84,7 @@ def run_status(repo: Path) -> dict[str, Any]:
     return {
         "next_id": next_id,
         "storage_mode": cfg.storage_mode,
+        "layout": cfg.layout,
         "adr_dir": cfg.adr_dir,
         "in_progress": in_progress,
         "open_items": open_items,

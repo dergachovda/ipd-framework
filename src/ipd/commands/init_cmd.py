@@ -8,10 +8,10 @@ from typing import Any
 
 from ipd import SCHEMA_VERSION
 from ipd.commands.doctor_cmd import inspect_repo_health
-from ipd.config import IpdConfig, load_config, normalize_adr_dir, save_config
+from ipd.config import DEFAULT_LAYOUT, IpdConfig, load_config, normalize_adr_dir, save_config
 from ipd.errors import EXIT_CONFLICT, IpdError
 from ipd.paths import to_posix, utc_now_iso
-from ipd.store import render_adr_index_md, scan_adrs
+from ipd.store import render_adr_index_md, render_decisions_index_md, scan_adrs
 
 _EMPTY_LOG = (
     "# IPD Log\n\n"
@@ -94,23 +94,22 @@ def run_init(
     cfg_path = ipd_dir / "config.json"
     already_initialized = cfg_path.exists()
     if already_initialized:
-        existing_cfg = load_config(repo)
-        normalized_adr_dir = existing_cfg.adr_dir
-        storage_mode = existing_cfg.storage_mode
+        active_cfg = load_config(repo)
+        normalized_adr_dir = active_cfg.adr_dir
+        storage_mode = active_cfg.storage_mode
         _add_unique(preserved, to_posix(cfg_path, repo))
     else:
+        active_cfg = IpdConfig(
+            schema_version=SCHEMA_VERSION,
+            adr_dir=normalized_adr_dir,
+            storage_mode=storage_mode,
+            layout=DEFAULT_LAYOUT,
+        )
         created.append(to_posix(cfg_path, repo))
         if not dry_run:
-            save_config(
-                repo,
-                IpdConfig(
-                    schema_version=SCHEMA_VERSION,
-                    adr_dir=normalized_adr_dir,
-                    storage_mode=storage_mode,
-                ),
-            )
+            save_config(repo, active_cfg)
 
-    for rel_dir in (".ipd/ideas", ".ipd/plans"):
+    for rel_dir in active_cfg.required_subdirs:
         target_dir = repo / rel_dir
         if not target_dir.exists():
             created.append(rel_dir)
@@ -149,6 +148,19 @@ def run_init(
         if not dry_run:
             log_path.parent.mkdir(parents=True, exist_ok=True)
             log_path.write_text(_EMPTY_LOG, encoding="utf-8")
+
+    if active_cfg.is_staged:
+        decisions_index_path = ipd_dir / "30_decisions" / "index.md"
+        if decisions_index_path.exists():
+            _add_unique(preserved, to_posix(decisions_index_path, repo))
+        else:
+            created.append(to_posix(decisions_index_path, repo))
+            if not dry_run:
+                decisions_index_path.parent.mkdir(parents=True, exist_ok=True)
+                decisions_index_path.write_text(
+                    render_decisions_index_md(repo, [], [], normalized_adr_dir),
+                    encoding="utf-8",
+                )
 
     want_spec = spec or with_spec
     for rel_path, stub_content, requested in (
@@ -225,6 +237,7 @@ def run_init(
             "dry_run": True,
             "already_initialized": already_initialized,
             "storage_mode": storage_mode,
+            "layout": active_cfg.layout,
             "adr_dir": normalized_adr_dir,
             "would_create": created,
             "would_update": updated,
@@ -237,6 +250,7 @@ def run_init(
         "dry_run": False,
         "already_initialized": already_initialized,
         "storage_mode": storage_mode,
+        "layout": active_cfg.layout,
         "adr_dir": normalized_adr_dir,
         "created": created,
         "updated": updated,

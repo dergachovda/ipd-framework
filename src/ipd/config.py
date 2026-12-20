@@ -11,6 +11,31 @@ from ipd.errors import EXIT_CONFLICT, EXIT_IO, IpdError
 
 CONFIG_REL = Path(".ipd/config.json")
 VALID_STORAGE_MODES = ("committed", "local")
+VALID_LAYOUTS = ("staged", "legacy")
+DEFAULT_LAYOUT = "staged"
+LEGACY_LAYOUT = "legacy"
+STAGED_SUBDIRS = (
+    ".ipd/00_raws",
+    ".ipd/10_ideas",
+    ".ipd/20_plans",
+    ".ipd/30_decisions",
+    ".ipd/40_docs",
+)
+LEGACY_SUBDIRS = (".ipd/ideas", ".ipd/plans")
+LEGACY_MIGRATION_SOURCES = (
+    ".ipd/raw",
+    ".ipd/raws",
+    ".ipd/ideas",
+    ".ipd/plans",
+    ".ipd/docs",
+)
+LEGACY_DIR_MOVES = (
+    (".ipd/raw", ".ipd/00_raws"),
+    (".ipd/raws", ".ipd/00_raws"),
+    (".ipd/ideas", ".ipd/10_ideas"),
+    (".ipd/plans", ".ipd/20_plans"),
+    (".ipd/docs", ".ipd/40_docs"),
+)
 
 
 @dataclass
@@ -20,6 +45,50 @@ class IpdConfig:
     schema_version: int = SCHEMA_VERSION
     adr_dir: str = "docs/adr"
     storage_mode: str = "local"
+    layout: str = DEFAULT_LAYOUT
+
+    @property
+    def is_staged(self) -> bool:
+        return self.layout == DEFAULT_LAYOUT
+
+    @property
+    def ideas_rel(self) -> str:
+        return ".ipd/10_ideas" if self.is_staged else ".ipd/ideas"
+
+    @property
+    def plans_rel(self) -> str:
+        return ".ipd/20_plans" if self.is_staged else ".ipd/plans"
+
+    @property
+    def raws_rel(self) -> str | None:
+        return ".ipd/00_raws" if self.is_staged else None
+
+    @property
+    def decisions_rel(self) -> str | None:
+        return ".ipd/30_decisions" if self.is_staged else None
+
+    @property
+    def docs_rel(self) -> str | None:
+        return ".ipd/40_docs" if self.is_staged else None
+
+    @property
+    def required_subdirs(self) -> tuple[str, ...]:
+        return STAGED_SUBDIRS if self.is_staged else LEGACY_SUBDIRS
+
+    def ideas_dir(self, repo: Path) -> Path:
+        return repo / self.ideas_rel
+
+    def plans_dir(self, repo: Path) -> Path:
+        return repo / self.plans_rel
+
+    def raws_dir(self, repo: Path) -> Path | None:
+        return repo / self.raws_rel if self.raws_rel else None
+
+    def decisions_dir(self, repo: Path) -> Path | None:
+        return repo / self.decisions_rel if self.decisions_rel else None
+
+    def docs_dir(self, repo: Path) -> Path | None:
+        return repo / self.docs_rel if self.docs_rel else None
 
 
 def normalize_adr_dir(raw: str) -> str:
@@ -73,7 +142,20 @@ def load_config(repo: Path) -> IpdConfig:
     except IpdError as exc:
         raise IpdError("INVALID_CONFIG", exc.message, EXIT_IO) from exc
 
-    return IpdConfig(schema_version=schema_version, adr_dir=adr_dir, storage_mode=storage_mode)
+    layout = raw.get("layout", LEGACY_LAYOUT)
+    if layout not in VALID_LAYOUTS:
+        raise IpdError(
+            "INVALID_CONFIG",
+            f"Invalid layout {layout!r}; expected one of {VALID_LAYOUTS}",
+            EXIT_IO,
+        )
+
+    return IpdConfig(
+        schema_version=schema_version,
+        adr_dir=adr_dir,
+        storage_mode=storage_mode,
+        layout=layout,
+    )
 
 
 def save_config(repo: Path, cfg: IpdConfig) -> None:

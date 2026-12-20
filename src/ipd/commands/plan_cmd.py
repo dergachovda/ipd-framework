@@ -60,10 +60,10 @@ def run_plan(
     start: bool = False,
     dry_run: bool = False,
 ) -> dict[str, Any]:
-    """Create .ipd/plans/<NNNN>-<slug>.md for an existing idea and sync status."""
+    """Create <plans_dir>/<NNNN>-<slug>.md for an existing idea and sync status."""
     cfg = load_config(repo)
     clean_id = normalize_id(item_id)
-    idea_path, plan_path = find_item_files(repo, clean_id)
+    idea_path, plan_path = find_item_files(repo, clean_id, cfg)
     if idea_path is None:
         raise IpdError("NOT_FOUND", f"Idea {clean_id} not found", EXIT_CONFLICT)
     if plan_path is not None:
@@ -76,7 +76,7 @@ def run_plan(
 
     new_status = "in_progress" if start else "planned"
     slug = extract_slug(idea_path)
-    target_plan = repo / ".ipd" / "plans" / f"{clean_id}-{slug}.md"
+    target_plan = cfg.plans_dir(repo) / f"{clean_id}-{slug}.md"
     now = utc_now_iso()
 
     if not dry_run:

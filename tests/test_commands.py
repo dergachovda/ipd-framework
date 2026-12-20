@@ -12,8 +12,10 @@ from ipd.cli import main
 from ipd.commands.close_cmd import run_close
 from ipd.commands.doctor_cmd import run_doctor
 from ipd.commands.init_cmd import run_init
+from ipd.commands.migrate_cmd import run_migrate
 from ipd.commands.next_id_cmd import run_next_id
 from ipd.commands.plan_cmd import run_plan
+from ipd.commands.search_cmd import run_search
 from ipd.commands.set_status_cmd import run_set_status
 from ipd.commands.split_cmd import run_split
 from ipd.commands.sync_cmd import run_sync
@@ -69,12 +71,12 @@ def test_cycle_detection_on_sync(tmp_path: Path) -> None:
     run_next_id(tmp_path, slug="node-a", title="Node A")
     run_next_id(tmp_path, slug="node-b", title="Node B")
 
-    path_a = tmp_path / ".ipd/ideas/0001-node-a.md"
+    path_a = tmp_path / ".ipd/10_ideas/0001-node-a.md"
     meta_a, body_a = parse_frontmatter(path_a.read_text(encoding="utf-8"))
     meta_a["children"] = ["0002"]
     path_a.write_text(dump_frontmatter(meta_a, body_a), encoding="utf-8")
 
-    path_b = tmp_path / ".ipd/ideas/0002-node-b.md"
+    path_b = tmp_path / ".ipd/10_ideas/0002-node-b.md"
     meta_b, body_b = parse_frontmatter(path_b.read_text(encoding="utf-8"))
     meta_b["children"] = ["0001"]
     path_b.write_text(dump_frontmatter(meta_b, body_b), encoding="utf-8")
@@ -89,19 +91,19 @@ def test_dry_run_non_mutation(tmp_path: Path) -> None:
     run_init(tmp_path, no_git=True)
     preview_next = run_next_id(tmp_path, slug="dry-item", title="Dry item", dry_run=True)
     assert preview_next["dry_run"] is True
-    assert not (tmp_path / ".ipd/ideas/0001-dry-item.md").exists()
+    assert not (tmp_path / ".ipd/10_ideas/0001-dry-item.md").exists()
     assert read_next_id(tmp_path) == "0001"
 
     run_next_id(tmp_path, slug="real-item", title="Real item")
     run_plan(tmp_path, item_id="0001", dry_run=True)
-    assert not (tmp_path / ".ipd/plans/0001-real-item.md").exists()
+    assert not (tmp_path / ".ipd/20_plans/0001-real-item.md").exists()
 
     run_split(tmp_path, parent_id="0001", child_specs=["c1:Child 1"], dry_run=True)
-    assert not (tmp_path / ".ipd/ideas/0002-c1.md").exists()
+    assert not (tmp_path / ".ipd/10_ideas/0002-c1.md").exists()
     assert read_next_id(tmp_path) == "0002"
 
     run_set_status(tmp_path, item_id="0001", status="dropped", dry_run=True)
-    meta, _ = parse_frontmatter((tmp_path / ".ipd/ideas/0001-real-item.md").read_text(encoding="utf-8"))
+    meta, _ = parse_frontmatter((tmp_path / ".ipd/10_ideas/0001-real-item.md").read_text(encoding="utf-8"))
     assert meta["status"] == "idea"
 
     run_close(tmp_path, item_id="0001", title="Dry ADR", dry_run=True)
@@ -410,3 +412,140 @@ def test_adr_index_and_agents_refs_across_init_sync_close_doctor(tmp_path: Path)
     assert "architecture/decisions/index.md" in custom_agents
     assert (custom_repo / "architecture/decisions/index.md").is_file()
     assert run_doctor(custom_repo)["healthy"] is True
+
+
+def test_legacy_layout_backward_compat_migrate_conflict_and_decisions_drift(tmp_path: Path) -> None:
+    (tmp_path / ".ipd" / "ideas").mkdir(parents=True)
+    (tmp_path / ".ipd" / "plans").mkdir(parents=True)
+    (tmp_path / ".ipd" / "config.json").write_text(
+        json.dumps({"schema_version": 1, "adr_dir": "docs/adr", "storage_mode": "local"}) + "\n",
+        encoding="utf-8",
+    )
+    (tmp_path / ".ipd" / "nextid").write_text("0001\n", encoding="utf-8")
+    run_sync(tmp_path)
+
+    # Legacy repo supports next-id + plan in .ipd/ideas and .ipd/plans
+    created = run_next_id(tmp_path, slug="old-way", title="Old way")
+    assert created["idea_file"] == ".ipd/ideas/0001-old-way.md"
+    planned = run_plan(tmp_path, item_id="0001")
+    assert planned["plan_file"] == ".ipd/plans/0001-old-way.md"
+
+    # Conflict in .ipd/10_ideas aborts migrate cleanly without mutating disk
+    conflict_dir = tmp_path / ".ipd" / "10_ideas"
+    conflict_dir.mkdir(parents=True)
+    (conflict_dir / "0001-old-way.md").write_text("# conflict\n", encoding="utf-8")
+    with pytest.raises(IpdError) as conflict_exc:
+        run_migrate(tmp_path)
+    assert conflict_exc.value.code == "MIGRATE_CONFLICT"
+    assert (tmp_path / ".ipd" / "ideas" / "0001-old-way.md").exists()
+
+    # Remove conflict, migrate cleanly, close item, and verify 30_decisions/index.md drift detection
+    (conflict_dir / "0001-old-way.md").unlink()
+    migrated = run_migrate(tmp_path)
+    assert migrated["to_layout"] == "staged"
+    assert (tmp_path / ".ipd" / "10_ideas" / "0001-old-way.md").exists()
+    assert (tmp_path / ".ipd" / "20_plans" / "0001-old-way.md").exists()
+
+    run_close(tmp_path, item_id="0001", title="Old way ADR")
+    decisions_index = tmp_path / ".ipd" / "30_decisions" / "index.md"
+    assert decisions_index.is_file()
+    decisions_text = decisions_index.read_text(encoding="utf-8")
+    assert "../10_ideas/0001-old-way.md" in decisions_text
+    assert "../20_plans/0001-old-way.md" in decisions_text
+    assert "../../docs/adr/0001-old-way.md" in decisions_text
+
+    decisions_index.write_text("# Drifted decisions\n", encoding="utf-8")
+    with pytest.raises(IpdError) as drift_exc:
+        run_sync(tmp_path, check=True)
+    assert drift_exc.value.code == "DRIFT_DETECTED"
+    run_sync(tmp_path)
+    assert "0001-old-way.md" in decisions_index.read_text(encoding="utf-8")
+
+
+def test_search_include_raws_and_docs(tmp_path: Path) -> None:
+    run_init(tmp_path, no_git=True)
+    (tmp_path / ".ipd" / "00_raws" / "brainstorm.txt").write_text(
+        "Need better stage-ordered folders\n",
+        encoding="utf-8",
+    )
+    (tmp_path / ".ipd" / "40_docs" / "guide.md").write_text(
+        "# Stage Guide\n\nDetailed documentation.\n",
+        encoding="utf-8",
+    )
+
+    default_res = run_search(tmp_path, query="stage")
+    assert "raws" not in default_res
+    assert "docs" not in default_res
+    assert default_res["total"] == 0
+
+    raws_only = run_search(tmp_path, query="stage", include_raws=True)
+    assert len(raws_only["raws"]) == 1
+    assert "docs" not in raws_only
+    assert raws_only["total"] == 1
+
+    docs_only = run_search(tmp_path, query="stage", include_docs=True)
+    assert len(docs_only["docs"]) == 1
+    assert "raws" not in docs_only
+    assert docs_only["total"] == 1
+
+    all_res = run_search(tmp_path, query="stage", include_all=True)
+    assert len(all_res["raws"]) == 1
+    assert len(all_res["docs"]) == 1
+    assert all_res["total"] == 2
+
+    # Structured filters exclude freeform matches
+    filtered = run_search(tmp_path, query="stage", status="idea", include_all=True)
+    assert filtered["raws"] == []
+    assert filtered["docs"] == []
+
+
+def test_migrate_moves_legacy_raw_and_docs_even_when_staged(tmp_path: Path) -> None:
+    (tmp_path / ".git" / "info").mkdir(parents=True)
+    run_init(tmp_path, agents=True, spec=True, readme=True, adr=True)
+
+    # Seed leftover .ipd/raw/ (with nested subdir) and .ipd/docs/ on an already-staged repo
+    raw_nested = tmp_path / ".ipd" / "raw" / "v2"
+    raw_nested.mkdir(parents=True)
+    (raw_nested / "notes.md").write_text("# Raw notes\n", encoding="utf-8")
+    docs_dir = tmp_path / ".ipd" / "docs"
+    docs_dir.mkdir(parents=True)
+    (docs_dir / "review.md").write_text("# Review\n", encoding="utf-8")
+
+    doc_warn = run_doctor(tmp_path)
+    assert doc_warn["healthy"] is False
+    assert doc_warn["ipd_ok"] is False
+    assert any(
+        issue["name"] == "ipd.layout" and issue["fix_hint"] == "ipd migrate"
+        for issue in doc_warn["issues"]
+    )
+
+    preview = run_migrate(tmp_path, dry_run=True)
+    assert preview["dry_run"] is True
+    assert preview["already_migrated"] is False
+    assert preview["would_move"] == [
+        {"from": ".ipd/raw/v2", "to": ".ipd/00_raws/v2"},
+        {"from": ".ipd/docs/review.md", "to": ".ipd/40_docs/review.md"},
+    ]
+    assert (tmp_path / ".ipd" / "raw" / "v2" / "notes.md").exists()
+
+    migrated = run_migrate(tmp_path)
+    assert migrated["already_migrated"] is False
+    assert (tmp_path / ".ipd" / "00_raws" / "v2" / "notes.md").exists()
+    assert (tmp_path / ".ipd" / "40_docs" / "review.md").exists()
+    assert not (tmp_path / ".ipd" / "raw").exists()
+    assert not (tmp_path / ".ipd" / "docs").exists()
+
+    doc_ok = run_doctor(tmp_path)
+    assert doc_ok["healthy"] is True
+    assert doc_ok["issues"] == []
+
+    # Duplicate filename across .ipd/raw/ and .ipd/raws/ triggers MIGRATE_CONFLICT before moving
+    (tmp_path / ".ipd" / "raw").mkdir()
+    (tmp_path / ".ipd" / "raws").mkdir()
+    (tmp_path / ".ipd" / "raw" / "dup.md").write_text("a\n", encoding="utf-8")
+    (tmp_path / ".ipd" / "raws" / "dup.md").write_text("b\n", encoding="utf-8")
+    with pytest.raises(IpdError) as exc_info:
+        run_migrate(tmp_path)
+    assert exc_info.value.code == "MIGRATE_CONFLICT"
+    assert (tmp_path / ".ipd" / "raw" / "dup.md").exists()
+    assert not (tmp_path / ".ipd" / "00_raws" / "dup.md").exists()

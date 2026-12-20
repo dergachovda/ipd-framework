@@ -30,8 +30,12 @@
         ".ipd/nextid",
         ".ipd/index.json",
         ".ipd/log.md",
-        ".ipd/ideas",
-        ".ipd/plans",
+        ".ipd/00_raws",
+        ".ipd/10_ideas",
+        ".ipd/20_plans",
+        ".ipd/30_decisions",
+        ".ipd/30_decisions/index.md",
+        ".ipd/40_docs",
         "docs/adr",
         ".git/info/exclude"
       ],
@@ -47,7 +51,8 @@
         ".ipd/config.json": {
           "schema_version": 1,
           "adr_dir": "docs/adr",
-          "storage_mode": "local"
+          "storage_mode": "local",
+          "layout": "staged"
         }
       }
     },

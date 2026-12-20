@@ -6,6 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 ## [Unreleased]
 
 ### Added
+- Stage-ordered `.ipd/` subfolders (`00_raws/`, `10_ideas/`, `20_plans/`, `30_decisions/index.md`, `40_docs/`) as the default `"layout": "staged"` for newly initialized repositories.
+- `ipd migrate` command to safely upgrade legacy `.ipd/` repositories (`ideas/`, `plans/`) to the stage-ordered layout, with `ipd doctor` emitting an `ipd.layout` warning hint for legacy repos.
+- Generated `.ipd/30_decisions/index.md` mapping `NNNN` items (`10_ideas/`, `20_plans/`) to canonical ADRs in `<adr_dir>/`, checked for drift by `ipd sync` and `ipd doctor`.
+- Optional `--include-raws`, `--include-docs`, and `--all` flags on `ipd search` to include freeform `.md`/`.txt` files in `.ipd/00_raws/` and `.ipd/40_docs/`.
 - Bundled thin `ipd` skill (`src/ipd/assets/skills/ipd/SKILL.md`) inside the Python package and materialized it into `~/.ipd/skills/ipd` alongside `~/.ipd/VERSION` via the new `ipd harnesses` subcommand.
 - Stdlib semantic version parser (`src/ipd/semver.py`) and `--pre` pre-release flag on `ipd version --check` and `ipd update`.
 - GitHub Actions CI (`.github/workflows/ci.yml`) and Release (`.github/workflows/release.yml`) workflows for cross-platform testing, wheel packaging, checksums, and release publishing.

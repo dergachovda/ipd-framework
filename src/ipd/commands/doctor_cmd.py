@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ipd.config import IpdConfig, load_config
+from ipd.config import LEGACY_MIGRATION_SOURCES, STAGED_SUBDIRS, IpdConfig, load_config
 from ipd.errors import IpdError
 from ipd.lock import inspect_lock
 from ipd.store import read_next_id, rebuild_index
@@ -117,9 +117,9 @@ def inspect_repo_health(repo: Path) -> dict[str, Any]:
             fix_hint="ipd init",
         )
 
-    ideas_ok = (ipd_dir / "ideas").is_dir()
-    plans_ok = (ipd_dir / "plans").is_dir()
-    subdirs_ok = ideas_ok and plans_ok
+    expected_subdirs = cfg.required_subdirs if cfg is not None else STAGED_SUBDIRS
+    missing_subdirs = [rel for rel in expected_subdirs if not (repo / rel).is_dir()]
+    subdirs_ok = not missing_subdirs
     _record_check(
         checks,
         issues,
@@ -127,10 +127,55 @@ def inspect_repo_health(repo: Path) -> dict[str, Any]:
         category="ipd",
         ok=subdirs_ok,
         path=".ipd",
-        message=".ipd/ideas and .ipd/plans exist" if subdirs_ok else "Missing .ipd/ideas or .ipd/plans",
+        message=(
+            f"All required .ipd subdirectories exist ({', '.join(expected_subdirs)})"
+            if subdirs_ok
+            else f"Missing .ipd subdirectories: {', '.join(missing_subdirs)}"
+        ),
         severity="error",
-        fix_hint="ipd init",
+        fix_hint="ipd init" if cfg is None or not cfg.is_staged else "ipd migrate",
     )
+
+    if cfg is not None:
+        if cfg.is_staged:
+            leftover = [rel for rel in LEGACY_MIGRATION_SOURCES if (repo / rel).is_dir()]
+            if leftover:
+                _record_check(
+                    checks,
+                    issues,
+                    name="ipd.layout",
+                    category="ipd",
+                    ok=False,
+                    path=".ipd",
+                    message=(
+                        f"Leftover legacy .ipd/ directories detected ({', '.join(leftover)}); "
+                        "run 'ipd migrate' to move them into stage-ordered subfolders"
+                    ),
+                    severity="warning",
+                    fix_hint="ipd migrate",
+                )
+            else:
+                _record_check(
+                    checks,
+                    issues,
+                    name="ipd.layout",
+                    category="ipd",
+                    ok=True,
+                    path=".ipd/config.json",
+                    message="Using stage-ordered .ipd/ layout (00_raws, 10_ideas, 20_plans, 30_decisions, 40_docs)",
+                )
+        else:
+            _record_check(
+                checks,
+                issues,
+                name="ipd.layout",
+                category="ipd",
+                ok=False,
+                path=".ipd/config.json",
+                message="Using legacy .ipd/ layout (ideas/, plans/); run 'ipd migrate' to upgrade to stage-ordered subfolders",
+                severity="warning",
+                fix_hint="ipd migrate",
+            )
 
     sync_info: dict[str, Any] | None = None
     if cfg is not None:

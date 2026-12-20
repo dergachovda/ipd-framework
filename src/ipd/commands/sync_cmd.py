@@ -21,9 +21,10 @@ def run_sync(
     result = rebuild_index(repo, cfg, dry_run=(check or dry_run))
 
     if check and result["drifted"]:
+        decisions_msg = ", .ipd/30_decisions/index.md," if cfg.is_staged else ""
         raise IpdError(
             "DRIFT_DETECTED",
-            "Index or log drift detected; run 'ipd sync' to regenerate .ipd/index.json, .ipd/log.md, and <adr_dir>/index.md",
+            f"Index or log drift detected; run 'ipd sync' to regenerate .ipd/index.json, .ipd/log.md{decisions_msg} and <adr_dir>/index.md",
             EXIT_IO,
         )
 

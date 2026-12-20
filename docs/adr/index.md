@@ -10,3 +10,4 @@ Index of architectural decisions recorded for this project.
 | 0010 | accepted | Make Claude skills install support for IPD | none | [0010-make-claude-skills-install-support-for-ipd.md](0010-make-claude-skills-install-support-for-ipd.md) |
 | 0012 | accepted | ipd-framework v2 — Inversion-of-Control Architecture & CLI Contract | breaking | [0012-v2-architecture-and-cli-contract.md](0012-v2-architecture-and-cli-contract.md) |
 | 0013 | accepted | Standalone ipd CLI Installation in ~/.ipd, Bundled Skill, Semver & Release Pipeline | minor | [0013-standalone-cli-install.md](0013-standalone-cli-install.md) |
+| 0014 | accepted | Stage-ordered .ipd/ subfolders with backward-compatible migration | minor | [0014-stage-ordered-ipd-subfolders.md](0014-stage-ordered-ipd-subfolders.md) |

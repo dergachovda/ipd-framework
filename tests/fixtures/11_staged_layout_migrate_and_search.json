@@ -1,0 +1,210 @@
+{
+  "description": "legacy layout backward compatibility, doctor ipd.layout hint, ipd migrate dry-run/apply/idempotency, 30_decisions/index.md links, and search --include-raws/--include-docs/--all",
+  "setup": {
+    "git": true,
+    "files": {
+      ".git/info/exclude": ".ipd/\n",
+      "AGENTS.md": "# Agents\n\nSee [SPEC.md](SPEC.md) and [docs/adr/index.md](docs/adr/index.md).\n",
+      "SPEC.md": "# SPEC.md\n",
+      "README.md": "# Project\n",
+      "docs/adr/index.md": "# Architecture Decision Records\n\nIndex of architectural decisions recorded for this project.\n\n| ID | Status | Title | Spec Impact | File |\n|---|---|---|---|---|\n",
+      ".ipd/config.json": "{\n  \"schema_version\": 1,\n  \"adr_dir\": \"docs/adr\",\n  \"storage_mode\": \"local\"\n}\n",
+      ".ipd/nextid": "0002\n",
+      ".ipd/ideas/0001-legacy-item.md": "---\nid: \"0001\"\nkind: \"idea\"\nstatus: \"planned\"\ntitle: \"Legacy item\"\ncreated: \"2026-12-20T00:00:00Z\"\nupdated: \"2026-12-20T00:00:00Z\"\ntags: [\"legacy\"]\n---\n\n# IDEA-0001: Legacy item\n",
+      ".ipd/plans/0001-legacy-item.md": "---\nid: \"0001\"\nkind: \"plan\"\nstatus: \"planned\"\ntitle: \"Legacy item\"\ncreated: \"2026-12-20T00:00:00Z\"\nupdated: \"2026-12-20T00:00:00Z\"\ntags: [\"legacy\"]\n---\n\n# PLAN-0001: Legacy item\n\n## Verification / Acceptance Criteria\n\n- [ ] Check\n"
+    }
+  },
+  "steps": [
+    {
+      "args": ["sync", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "sync",
+        "data": {
+          "items_count": 1,
+          "decisions_index_path": null
+        }
+      }
+    },
+    {
+      "args": ["status", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "status",
+        "data": {
+          "next_id": "0002",
+          "layout": "legacy"
+        }
+      }
+    },
+    {
+      "args": ["doctor", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "doctor",
+        "data": {
+          "healthy": false,
+          "ipd_ok": false,
+          "project_ok": true,
+          "issues": [
+            {
+              "name": "ipd.layout",
+              "severity": "warning",
+              "fix_hint": "ipd migrate"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "args": ["migrate", "--dry-run", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "migrate",
+        "data": {
+          "dry_run": true,
+          "already_migrated": false,
+          "from_layout": "legacy",
+          "to_layout": "staged"
+        }
+      },
+      "expect_files_exist": [
+        ".ipd/ideas/0001-legacy-item.md",
+        ".ipd/plans/0001-legacy-item.md"
+      ],
+      "expect_files_absent": [
+        ".ipd/10_ideas",
+        ".ipd/20_plans"
+      ]
+    },
+    {
+      "args": ["migrate", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "migrate",
+        "data": {
+          "dry_run": false,
+          "already_migrated": false,
+          "from_layout": "legacy",
+          "to_layout": "staged",
+          "decisions_index_path": ".ipd/30_decisions/index.md"
+        }
+      },
+      "expect_files_exist": [
+        ".ipd/00_raws",
+        ".ipd/10_ideas/0001-legacy-item.md",
+        ".ipd/20_plans/0001-legacy-item.md",
+        ".ipd/30_decisions/index.md",
+        ".ipd/40_docs"
+      ],
+      "expect_files_absent": [
+        ".ipd/ideas",
+        ".ipd/plans"
+      ],
+      "expect_json_files": {
+        ".ipd/config.json": {
+          "schema_version": 1,
+          "layout": "staged"
+        }
+      }
+    },
+    {
+      "args": ["migrate", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "migrate",
+        "data": {
+          "already_migrated": true,
+          "moved": []
+        }
+      }
+    },
+    {
+      "args": ["close", "0001", "--title", "Legacy item migrated", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "close",
+        "data": {
+          "id": "0001",
+          "status": "implemented",
+          "adr_file": "docs/adr/0001-legacy-item.md"
+        }
+      },
+      "expect_file_contains": {
+        ".ipd/30_decisions/index.md": "../10_ideas/0001-legacy-item.md",
+        ".ipd/30_decisions/index.md": "../../docs/adr/0001-legacy-item.md"
+      }
+    },
+    {
+      "write_files": {
+        ".ipd/00_raws/scratch.md": "# Raw Idea\n\nExploring stage folders and caching.\n",
+        ".ipd/40_docs/notes.md": "# Working Notes\n\nDrafting stage architecture.\n"
+      },
+      "args": ["search", "--query", "stage", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "search",
+        "data": {
+          "total": 0
+        }
+      }
+    },
+    {
+      "args": ["search", "--query", "stage", "--all", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "search",
+        "data": {
+          "total": 2,
+          "raws": [
+            {
+              "stage": "raws",
+              "file": ".ipd/00_raws/scratch.md",
+              "title": "Raw Idea"
+            }
+          ],
+          "docs": [
+            {
+              "stage": "docs",
+              "file": ".ipd/40_docs/notes.md",
+              "title": "Working Notes"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "args": ["doctor", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "doctor",
+        "data": {
+          "healthy": true,
+          "ipd_ok": true,
+          "project_ok": true,
+          "issues": []
+        }
+      }
+    }
+  ]
+}

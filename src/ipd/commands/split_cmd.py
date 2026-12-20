@@ -84,7 +84,7 @@ def run_split(
             raise IpdError("INVALID_ARGS", f"Duplicate child slug in batch: {child['slug']!r}", EXIT_CONFLICT)
         seen_slugs.add(child["slug"])
 
-    parent_idea, parent_plan = find_item_files(repo, clean_parent)
+    parent_idea, parent_plan = find_item_files(repo, clean_parent, cfg)
     if parent_idea is None and parent_plan is None:
         raise IpdError("NOT_FOUND", f"Parent item {clean_parent} not found", EXIT_CONFLICT)
 
@@ -111,8 +111,8 @@ def run_split(
                     "slug": child["slug"],
                     "title": child["title"],
                     "parent": clean_parent,
-                    "idea_file": f".ipd/ideas/{cid}-{child['slug']}.md",
-                    "plan_file": f".ipd/plans/{cid}-{child['slug']}.md" if kind == "plan" else None,
+                    "idea_file": f"{cfg.ideas_rel}/{cid}-{child['slug']}.md",
+                    "plan_file": f"{cfg.plans_rel}/{cid}-{child['slug']}.md" if kind == "plan" else None,
                 }
             )
         return {
@@ -132,7 +132,7 @@ def run_split(
         allocated: list[tuple[str, dict[str, Any]]] = []
         for child in children_input:
             cid = cursor
-            ex_idea, ex_plan = find_item_files(repo, cid)
+            ex_idea, ex_plan = find_item_files(repo, cid, cfg)
             if ex_idea or ex_plan:
                 raise IpdError("ID_CONFLICT", f"ID {cid} already exists on disk", EXIT_CONFLICT)
             allocated.append((cid, child))
@@ -140,7 +140,7 @@ def run_split(
 
         child_status = "planned" if kind == "plan" else "idea"
         for cid, child in allocated:
-            idea_path = repo / ".ipd" / "ideas" / f"{cid}-{child['slug']}.md"
+            idea_path = cfg.ideas_dir(repo) / f"{cid}-{child['slug']}.md"
             idea_path.parent.mkdir(parents=True, exist_ok=True)
             idea_path.write_text(
                 build_idea_content(
@@ -155,7 +155,7 @@ def run_split(
             )
             plan_rel: str | None = None
             if kind == "plan":
-                plan_path = repo / ".ipd" / "plans" / f"{cid}-{child['slug']}.md"
+                plan_path = cfg.plans_dir(repo) / f"{cid}-{child['slug']}.md"
                 plan_path.parent.mkdir(parents=True, exist_ok=True)
                 plan_path.write_text(
                     build_plan_content(

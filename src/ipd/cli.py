@@ -11,6 +11,7 @@ from ipd import __version__
 from ipd.commands.close_cmd import run_close
 from ipd.commands.doctor_cmd import run_doctor
 from ipd.commands.init_cmd import run_init
+from ipd.commands.migrate_cmd import run_migrate
 from ipd.commands.next_id_cmd import run_next_id
 from ipd.commands.plan_cmd import run_plan
 from ipd.commands.search_cmd import run_search
@@ -127,6 +128,12 @@ def _build_parser() -> tuple[IpdArgumentParser, dict[str, argparse.ArgumentParse
     subparser_map["sync"] = p_sync
     p_sync.add_argument("--check", action="store_true", help="Check for drift without modifying files")
 
+    subparser_map["migrate"] = subparsers.add_parser(
+        "migrate",
+        parents=[global_flags],
+        help="Upgrade legacy .ipd/ (ideas/, plans/) to stage-ordered subfolders",
+    )
+
     p_search = subparsers.add_parser("search", parents=[global_flags], help="Search work items and ADRs")
     subparser_map["search"] = p_search
     p_search.add_argument("--query", default=None, help="Case-insensitive text filter")
@@ -134,6 +141,9 @@ def _build_parser() -> tuple[IpdArgumentParser, dict[str, argparse.ArgumentParse
     p_search.add_argument("--tag", default=None, help="Filter by tag")
     p_search.add_argument("--symptom", default=None, help="Filter ADRs by symptom")
     p_search.add_argument("--parent", default=None, help="Filter items by parent NNNN ID")
+    p_search.add_argument("--include-raws", action="store_true", help="Include freeform files in .ipd/00_raws/")
+    p_search.add_argument("--include-docs", action="store_true", help="Include freeform files in .ipd/40_docs/")
+    p_search.add_argument("--all", dest="include_all", action="store_true", help="Include both 00_raws/ and 40_docs/")
 
     p_update = subparsers.add_parser("update", parents=[global_flags], help="Upgrade standalone ipd CLI and refresh harness links")
     subparser_map["update"] = p_update
@@ -245,6 +255,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         elif command == "sync":
             data = run_sync(repo, check=ns.check, dry_run=dry_run)
+        elif command == "migrate":
+            data = run_migrate(repo, dry_run=dry_run)
         elif command == "search":
             data = run_search(
                 repo,
@@ -253,6 +265,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 tag=ns.tag,
                 symptom=ns.symptom,
                 parent=ns.parent,
+                include_raws=ns.include_raws,
+                include_docs=ns.include_docs,
+                include_all=ns.include_all,
             )
         elif command == "update":
             data = run_update(

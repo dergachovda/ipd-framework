@@ -12,7 +12,7 @@ This document defines the core concept, non-negotiable architectural principles,
 - **Composable Decomposition:** Oversized ideas or plans can be split into smaller, independently deliverable child items. Each child receives its own standard monotonic `NNNN` ID linked via `parent` / `children` metadata while the parent remains an open umbrella until its children reach terminal states.
 - **System Truth** (`SPEC.md`) holds the **current verified behavior** of the repository.
 - **Decision History** (`docs/adr/`) holds **immutable architectural rationale** (why a choice was made, alternatives considered, learnings).
-- **Workflow Tracker** (`.ipd/`) holds **in-flight work items** (ideas, plans), the atomic counter, and a generated index.
+- **Workflow Tracker** (`.ipd/`) holds **in-flight work items** in stage-ordered subfolders (`00_raws/`, `10_ideas/`, `20_plans/`, `30_decisions/index.md` mapping to `<adr_dir>/`, `40_docs/`), the atomic counter, and generated indices.
 
 ---
 
@@ -34,7 +34,7 @@ This document defines the core concept, non-negotiable architectural principles,
 |---|---|---|---|
 | **System Truth (SDD)** | `AGENTS.md`, `SPEC.md` | Target repo | Committed |
 | **Decision History** | Final ADRs (`docs/adr/`) | Target repo | Committed |
-| **Tracker & Work Items** | Ideas, Plans, `log.md`, `index.json`, `nextid`, `config.json` | Target repo (`.ipd/`) | Git-excluded by default (`.git/info/exclude`), or committed via `--committed` |
+| **Tracker & Work Items** | Stage folders (`00_raws`, `10_ideas`, `20_plans`, `30_decisions/index.md`, `40_docs`), `log.md`, `index.json`, `nextid`, `config.json` | Target repo (`.ipd/`) | Git-excluded by default (`.git/info/exclude`), or committed via `--committed` |
 | **Ephemeral State** | `nextid.lock` | Target repo (`.ipd/`) | `.gitignore`d |
 | **Execution Engine** | `ipd` CLI | User-level / `ipd-framework` | Not in target repo |
 | **Harness Adapter** | Single thin `ipd` skill | User-level per harness (Antigravity, Claude Code, Copilot) | Not in target repo |

@@ -66,7 +66,7 @@ def run_next_id(
     if dry_run:
         current_id = read_next_id(repo)
         next_val = increment_id(current_id)
-        idea_rel = f".ipd/ideas/{current_id}-{clean_slug}.md"
+        idea_rel = f"{cfg.ideas_rel}/{current_id}-{clean_slug}.md"
         return {
             "dry_run": True,
             "id": current_id,
@@ -79,7 +79,7 @@ def run_next_id(
     lock_path = repo / ".ipd" / "nextid.lock"
     with acquire_lock(lock_path):
         current_id = read_next_id(repo)
-        existing_idea, existing_plan = find_item_files(repo, current_id)
+        existing_idea, existing_plan = find_item_files(repo, current_id, cfg)
         if existing_idea or existing_plan:
             raise IpdError(
                 "ID_CONFLICT",
@@ -88,7 +88,7 @@ def run_next_id(
             )
         next_val = increment_id(current_id)
         now = utc_now_iso()
-        idea_path = repo / ".ipd" / "ideas" / f"{current_id}-{clean_slug}.md"
+        idea_path = cfg.ideas_dir(repo) / f"{current_id}-{clean_slug}.md"
         idea_path.parent.mkdir(parents=True, exist_ok=True)
         idea_path.write_text(
             build_idea_content(

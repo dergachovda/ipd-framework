@@ -8,7 +8,7 @@ from typing import Any
 
 from ipd.config import load_config
 from ipd.errors import EXIT_IO, IpdError
-from ipd.paths import normalize_id
+from ipd.paths import normalize_id, to_posix
 from ipd.store import scan_repository
 
 
@@ -24,6 +24,43 @@ def _matches_query(entry: dict[str, Any], query_lower: str) -> bool:
     return any(query_lower in part.lower() for part in haystack_parts)
 
 
+def _extract_freeform_title(text: str, path: Path) -> str:
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("# "):
+            heading = stripped[2:].strip()
+            if heading:
+                return heading
+    return path.stem
+
+
+def _scan_freeform_dir(
+    repo: Path,
+    directory: Path | None,
+    stage: str,
+    query_lower: str | None,
+) -> list[dict[str, Any]]:
+    if directory is None or not directory.is_dir():
+        return []
+    candidates = [
+        p
+        for p in directory.rglob("*")
+        if p.is_file() and p.suffix.lower() in (".md", ".txt")
+    ]
+    candidates.sort(key=lambda p: to_posix(p, repo))
+    results: list[dict[str, Any]] = []
+    for path in candidates:
+        rel_path = to_posix(path, repo)
+        text = path.read_text(encoding="utf-8", errors="replace")
+        title = _extract_freeform_title(text, path)
+        if query_lower is not None:
+            haystack = (rel_path, path.name, title, text)
+            if not any(query_lower in part.lower() for part in haystack):
+                continue
+        results.append({"stage": stage, "file": rel_path, "title": title})
+    return results
+
+
 def run_search(
     repo: Path,
     *,
@@ -32,8 +69,11 @@ def run_search(
     tag: str | None = None,
     symptom: str | None = None,
     parent: str | None = None,
+    include_raws: bool = False,
+    include_docs: bool = False,
+    include_all: bool = False,
 ) -> dict[str, Any]:
-    """Search indexed work items and ADRs."""
+    """Search indexed work items and ADRs, and optionally 00_raws/ and 40_docs/."""
     cfg = load_config(repo)
     clean_parent = normalize_id(parent) if parent else None
     query_lower = query.strip().lower() if query and query.strip() else None
@@ -78,8 +118,23 @@ def run_search(
                 continue
             matched_adrs.append(adr)
 
-    return {
+    result: dict[str, Any] = {
         "items": matched_items,
         "adrs": matched_adrs,
         "total": len(matched_items) + len(matched_adrs),
     }
+
+    has_structured_filter = any([status_filter, tag_filter, symptom_filter, clean_parent])
+    want_raws = include_raws or include_all
+    want_docs = include_docs or include_all
+
+    if want_raws:
+        raws = [] if has_structured_filter else _scan_freeform_dir(repo, cfg.raws_dir(repo), "raws", query_lower)
+        result["raws"] = raws
+        result["total"] += len(raws)
+    if want_docs:
+        docs = [] if has_structured_filter else _scan_freeform_dir(repo, cfg.docs_dir(repo), "docs", query_lower)
+        result["docs"] = docs
+        result["total"] += len(docs)
+
+    return result

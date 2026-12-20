@@ -36,10 +36,10 @@
         }
       },
       "expect_files_exist": [
-        ".ipd/ideas/0002-part-one.md",
-        ".ipd/plans/0002-part-one.md",
-        ".ipd/ideas/0003-part-two.md",
-        ".ipd/plans/0003-part-two.md"
+        ".ipd/10_ideas/0002-part-one.md",
+        ".ipd/20_plans/0002-part-one.md",
+        ".ipd/10_ideas/0003-part-two.md",
+        ".ipd/20_plans/0003-part-two.md"
       ]
     },
     {
@@ -73,7 +73,11 @@
           "adr_file": "docs/adr/0001-big-epic.md"
         }
       },
-      "expect_files_exist": ["docs/adr/0001-big-epic.md"]
+      "expect_files_exist": ["docs/adr/0001-big-epic.md", ".ipd/30_decisions/index.md"],
+      "expect_file_contains": {
+        ".ipd/30_decisions/index.md": "0001-big-epic.md",
+        ".ipd/30_decisions/index.md": "0002-part-one.md"
+      }
     }
   ]
 }
