@@ -1,0 +1,23 @@
+{
+  "description": "ipd status exits 3 (INVALID_CONFIG) when .ipd/config.json has unsupported schema_version",
+  "setup": {
+    "files": {
+      ".ipd/config.json": "{\"schema_version\": 99, \"adr_dir\": \"docs/adr\", \"storage_mode\": \"committed\"}\n"
+    }
+  },
+  "steps": [
+    {
+      "args": ["status", "--json"],
+      "expect_exit": 3,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": false,
+        "command": "status",
+        "data": null,
+        "error": {
+          "code": "INVALID_CONFIG"
+        }
+      }
+    }
+  ]
+}

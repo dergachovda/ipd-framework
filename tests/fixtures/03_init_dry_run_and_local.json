@@ -1,0 +1,51 @@
+{
+  "description": "ipd init --dry-run does not mutate disk, and --local excludes .ipd/ in .git/info/exclude",
+  "setup": {
+    "git": true
+  },
+  "steps": [
+    {
+      "args": ["init", "--dry-run", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "init",
+        "data": {
+          "dry_run": true,
+          "storage_mode": "committed"
+        },
+        "error": null
+      },
+      "expect_files_absent": [
+        ".ipd/config.json",
+        ".ipd/nextid",
+        ".gitignore"
+      ]
+    },
+    {
+      "args": ["init", "--local", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "init",
+        "data": {
+          "dry_run": false,
+          "storage_mode": "local"
+        },
+        "error": null
+      },
+      "expect_files_exist": [
+        ".ipd/config.json",
+        ".git/info/exclude"
+      ],
+      "expect_files_absent": [
+        ".gitignore"
+      ],
+      "expect_file_contains": {
+        ".git/info/exclude": ".ipd/"
+      }
+    }
+  ]
+}

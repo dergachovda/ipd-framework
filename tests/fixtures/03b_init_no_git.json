@@ -1,0 +1,29 @@
+{
+  "description": "ipd init --no-git works cleanly outside a Git repository",
+  "setup": {},
+  "steps": [
+    {
+      "args": ["init", "--no-git", "--with-spec", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "init",
+        "data": {
+          "dry_run": false,
+          "storage_mode": "committed",
+          "adr_dir": "docs/adr"
+        },
+        "error": null
+      },
+      "expect_files_exist": [
+        ".ipd/config.json",
+        "SPEC.md"
+      ],
+      "expect_files_absent": [
+        ".gitignore",
+        ".git"
+      ]
+    }
+  ]
+}
