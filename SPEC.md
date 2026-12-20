@@ -11,9 +11,9 @@
 ### Target Repository Layout
 
 - **IPD-agnostic project truth (committed):**
-  - `AGENTS.md`
+  - `AGENTS.md` (when scaffolded via `ipd init --agents`, links `SPEC.md` and `<adr_dir>/index.md` without referencing IPD)
   - `SPEC.md` (optional, created when `ipd init --spec` / `--with-spec` is passed)
-  - `docs/adr/` (default ADR directory; configurable via `--adr-dir <path>`)
+  - `docs/adr/` (default ADR directory; configurable via `--adr-dir <path>`) and `docs/adr/index.md` (generated IPD-agnostic ADR index table)
 - **Tracker & work items (`.ipd/`, git-excluded by default via `.git/info/exclude`, or committed via `--committed`):**
   - `.ipd/config.json` — stores `schema_version` (`1`), `adr_dir`, and `storage_mode` (`"local"` | `"committed"`, default `"local"`)
   - `.ipd/nextid` — plain-text monotonic counter
@@ -132,9 +132,9 @@ Failure (`ok: false`):
 Canonical subcommands only (plus `-v`/`--version` and `-h`/`--help`).
 
 1. **`ipd init [--adr-dir <path>] [--local | --committed] [--no-git] [--agents] [--spec | --with-spec] [--readme] [--docs] [--adr]`**
-   - Idempotent setup. Creates `.ipd/config.json` (`schema_version: 1`, default `storage_mode: "local"`), `.ipd/nextid`, `.ipd/index.json`, `.ipd/log.md`, and `.git/info/exclude` rule for `.ipd/` (or `.gitignore` rule for `.ipd/nextid.lock` when `--committed` is passed; skips Git files with `--no-git` or outside a Git repo). Preserves existing `.ipd/` and existing project-truth files (`AGENTS.md`, `SPEC.md`, `README.md`, `<adr_dir>`). Selective flags (`--agents`, `--spec`/`--with-spec`, `--readme`, `--docs`, `--adr`) create only the requested missing artifacts. Returns `already_initialized`, `missing_recommended`, and `issues` from shared doctor checks.
+   - Idempotent setup. Creates `.ipd/config.json` (`schema_version: 1`, default `storage_mode: "local"`), `.ipd/nextid`, `.ipd/index.json`, `.ipd/log.md`, and `.git/info/exclude` rule for `.ipd/` (or `.gitignore` rule for `.ipd/nextid.lock` when `--committed` is passed; skips Git files with `--no-git` or outside a Git repo). Preserves existing `.ipd/` and existing project-truth files (`AGENTS.md`, `SPEC.md`, `README.md`, `<adr_dir>`, `<adr_dir>/index.md`). Selective flags (`--agents`, `--spec`/`--with-spec`, `--readme`, `--docs`, `--adr`) create only the requested missing artifacts (`--agents` links `SPEC.md` and `<adr_dir>/index.md`; `--adr` creates `<adr_dir>` and `<adr_dir>/index.md`). Returns `already_initialized`, `missing_recommended`, and `issues` from shared doctor checks.
 2. **`ipd doctor`**
-   - Read-only health check validating `.ipd/` structure, `config.json`, `nextid`, frontmatter/index drift, stale locks, Git ignore hygiene, and presence/validity of `AGENTS.md`, `SPEC.md`, `README.md`, and `<adr_dir>`. Returns `{healthy, ipd_ok, project_ok, checks, issues}` (`exit 0`).
+   - Read-only health check validating `.ipd/` structure, `config.json`, `nextid`, frontmatter/index drift, stale locks, Git ignore hygiene, presence/validity of `AGENTS.md`, `SPEC.md`, `README.md`, and `<adr_dir>`, `AGENTS.md` references to `SPEC.md` and `<adr_dir>/index.md` (`project.agents_refs`), and `<adr_dir>/index.md` presence/sync (`project.adr_index`). Returns `{healthy, ipd_ok, project_ok, checks, issues}` (`exit 0`).
 3. **`ipd version [--check] [--pre]`**
    - Returns `{version, schema_version}` offline. With `--check`, queries GitHub Releases API (`releases/latest`, or `/releases?per_page=20` with `--pre`) and includes `{latest_version, prerelease, update_available}` using semantic version comparison (`latest > current`; `exit 4` on network failure).
 4. **`ipd help [command]`**
@@ -152,9 +152,9 @@ Canonical subcommands only (plus `-v`/`--version` and `-h`/`--help`).
    - Updates item frontmatter `status` (and optional `reason`) and rebuilds `index.json`/`log.md`. Rejects `implemented` directly (`exit 2`) — completion must go through `ipd close`.
 10. **`ipd close <NNNN> --title "<text>" [--spec-impact none|minor|breaking] [--supersedes <NNNN>] [--tag <t> ...] [--force]`**
     - Enforces the parent-umbrella guardrail (`exit 2`, `OPEN_CHILDREN` if non-terminal children exist without `--force`).
-    - Writes the final ADR to `adr_dir`, sets work-item status to `implemented` (and updates only frontmatter `status`/`superseded_by` on `<OLD>` when `--supersedes` is provided), and rebuilds `index.json`/`log.md`.
+    - Writes the final ADR to `adr_dir`, sets work-item status to `implemented` (and updates only frontmatter `status`/`superseded_by` on `<OLD>` when `--supersedes` is provided), and rebuilds `.ipd/index.json`, `.ipd/log.md`, and `<adr_dir>/index.md`.
 11. **`ipd sync [--check]`**
-    - Parses YAML frontmatter across `.ipd/ideas/`, `.ipd/plans/`, and `adr_dir`, validates consistency, and regenerates `index.json` and `log.md`. With `--check`, exits non-zero (`exit 3`) if drift is detected without mutating files.
+    - Parses YAML frontmatter across `.ipd/ideas/`, `.ipd/plans/`, and `adr_dir`, validates consistency, and regenerates `index.json`, `log.md`, and `<adr_dir>/index.md` (when `adr_dir` exists). With `--check`, exits non-zero (`exit 3`) if drift is detected without mutating files.
 12. **`ipd search [--query "<text>"] [--status <state>] [--tag <t>] [--symptom <s>] [--parent <NNNN>]`**
     - Searches `index.json` / ADRs / work items by text, status, tag, symptom, or parent ID.
 13. **`ipd update [--check] [--pre] [--version <tag>] [--force]`**

@@ -133,6 +133,61 @@ def _check_cycles(items_by_id: dict[str, dict[str, Any]]) -> None:
             visit(item_id)
 
 
+def scan_adrs(repo: Path, adr_dir: str) -> list[dict[str, Any]]:
+    """Scan ADR markdown files in adr_dir, validate metadata, and return sorted entries."""
+    adrs_list: list[dict[str, Any]] = []
+    adrs_by_id: dict[str, dict[str, Any]] = {}
+    adr_root = repo / adr_dir
+    if adr_root.is_dir():
+        for path in sorted(adr_root.glob("*.md")):
+            if path.name.startswith("0000-"):
+                continue
+            m = _FILENAME_ID_RE.match(path.name)
+            if not m:
+                continue
+            file_id = m.group(1)
+            if file_id in adrs_by_id:
+                raise IpdError("DUPLICATE_ID", f"Duplicate ADR ID {file_id} in {adr_dir}", EXIT_IO)
+            meta, _ = parse_frontmatter(path.read_text(encoding="utf-8"))
+            if meta.get("id") != file_id:
+                raise IpdError(
+                    "INVALID_FRONTMATTER",
+                    f"ADR id {meta.get('id')!r} does not match filename {file_id} in {path.name}",
+                    EXIT_IO,
+                )
+            status = meta.get("status")
+            if status not in ADR_STATUSES:
+                raise IpdError("INVALID_FRONTMATTER", f"Invalid ADR status {status!r} in {path.name}", EXIT_IO)
+            spec_impact = meta.get("spec_impact", "none")
+            if spec_impact not in SPEC_IMPACTS:
+                raise IpdError(
+                    "INVALID_FRONTMATTER",
+                    f"Invalid spec_impact {spec_impact!r} in {path.name}",
+                    EXIT_IO,
+                )
+            adr_entry: dict[str, Any] = {
+                "id": file_id,
+                "slug": m.group(2),
+                "status": status,
+                "title": str(meta.get("title", "")),
+                "created": str(meta.get("created", "")),
+                "tags": _as_str_list(meta.get("tags"), "tags", path),
+                "symptoms": _as_str_list(meta.get("symptoms"), "symptoms", path),
+                "verification": _as_str_list(meta.get("verification"), "verification", path),
+                "spec_impact": spec_impact,
+                "file": to_posix(path, repo),
+            }
+            if meta.get("supersedes"):
+                adr_entry["supersedes"] = str(meta["supersedes"])
+            if meta.get("superseded_by"):
+                adr_entry["superseded_by"] = str(meta["superseded_by"])
+            adrs_by_id[file_id] = adr_entry
+            adrs_list.append(adr_entry)
+
+    adrs_list.sort(key=lambda a: a["id"])
+    return adrs_list
+
+
 def scan_repository(repo: Path, cfg: IpdConfig) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Scan ideas, plans, and ADRs, validate metadata, and return (items, adrs)."""
     ipd_dir = repo / ".ipd"
@@ -176,54 +231,8 @@ def scan_repository(repo: Path, cfg: IpdConfig) -> tuple[list[dict[str, Any]], l
                 )
             target_map[file_id] = (path, meta)
 
-    adrs_list: list[dict[str, Any]] = []
-    adrs_by_id: dict[str, dict[str, Any]] = {}
-    adr_root = repo / cfg.adr_dir
-    if adr_root.is_dir():
-        for path in sorted(adr_root.glob("*.md")):
-            if path.name.startswith("0000-"):
-                continue
-            m = _FILENAME_ID_RE.match(path.name)
-            if not m:
-                continue
-            file_id = m.group(1)
-            if file_id in adrs_by_id:
-                raise IpdError("DUPLICATE_ID", f"Duplicate ADR ID {file_id} in {cfg.adr_dir}", EXIT_IO)
-            meta, _ = parse_frontmatter(path.read_text(encoding="utf-8"))
-            if meta.get("id") != file_id:
-                raise IpdError(
-                    "INVALID_FRONTMATTER",
-                    f"ADR id {meta.get('id')!r} does not match filename {file_id} in {path.name}",
-                    EXIT_IO,
-                )
-            status = meta.get("status")
-            if status not in ADR_STATUSES:
-                raise IpdError("INVALID_FRONTMATTER", f"Invalid ADR status {status!r} in {path.name}", EXIT_IO)
-            spec_impact = meta.get("spec_impact", "none")
-            if spec_impact not in SPEC_IMPACTS:
-                raise IpdError(
-                    "INVALID_FRONTMATTER",
-                    f"Invalid spec_impact {spec_impact!r} in {path.name}",
-                    EXIT_IO,
-                )
-            adr_entry: dict[str, Any] = {
-                "id": file_id,
-                "slug": m.group(2),
-                "status": status,
-                "title": str(meta.get("title", "")),
-                "created": str(meta.get("created", "")),
-                "tags": _as_str_list(meta.get("tags"), "tags", path),
-                "symptoms": _as_str_list(meta.get("symptoms"), "symptoms", path),
-                "verification": _as_str_list(meta.get("verification"), "verification", path),
-                "spec_impact": spec_impact,
-                "file": to_posix(path, repo),
-            }
-            if meta.get("supersedes"):
-                adr_entry["supersedes"] = str(meta["supersedes"])
-            if meta.get("superseded_by"):
-                adr_entry["superseded_by"] = str(meta["superseded_by"])
-            adrs_by_id[file_id] = adr_entry
-            adrs_list.append(adr_entry)
+    adrs_list = scan_adrs(repo, cfg.adr_dir)
+    adrs_by_id = {adr["id"]: adr for adr in adrs_list}
 
     all_ids = sorted(set(ideas_by_id) | set(plans_by_id))
     items_by_id: dict[str, dict[str, Any]] = {}
@@ -308,8 +317,27 @@ def render_log_md(repo: Path, items: list[dict[str, Any]]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def render_adr_index_md(adrs: list[dict[str, Any]]) -> str:
+    """Render deterministic, IPD-agnostic <adr_dir>/index.md table from scanned ADRs."""
+    lines = [
+        "# Architecture Decision Records",
+        "",
+        "Index of architectural decisions recorded for this project.",
+        "",
+        "| ID | Status | Title | Spec Impact | File |",
+        "|---|---|---|---|---|",
+    ]
+    for adr in adrs:
+        title_escaped = str(adr.get("title", "")).replace("|", "\\|")
+        filename = Path(str(adr.get("file", ""))).name
+        lines.append(
+            f"| {adr['id']} | {adr['status']} | {title_escaped} | {adr['spec_impact']} | [{filename}]({filename}) |"
+        )
+    return "\n".join(lines) + "\n"
+
+
 def rebuild_index(repo: Path, cfg: IpdConfig, *, dry_run: bool = False) -> dict[str, Any]:
-    """Scan repository, detect semantic drift, and write index.json + log.md unless dry_run."""
+    """Scan repository, detect semantic drift, and write index.json, log.md, and <adr_dir>/index.md unless dry_run."""
     items, adrs = scan_repository(repo, cfg)
     ipd_dir = repo / ".ipd"
     index_path = ipd_dir / "index.json"
@@ -322,16 +350,16 @@ def rebuild_index(repo: Path, cfg: IpdConfig, *, dry_run: bool = False) -> dict[
         "adrs": adrs,
     }
 
-    drifted = False
+    ipd_drifted = False
     if not index_path.exists() or not log_path.exists():
-        drifted = True
+        ipd_drifted = True
     else:
         try:
             existing_index = json.loads(index_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             existing_index = None
         if not isinstance(existing_index, dict):
-            drifted = True
+            ipd_drifted = True
         else:
             existing_comparable = {
                 "schema_version": existing_index.get("schema_version"),
@@ -339,11 +367,24 @@ def rebuild_index(repo: Path, cfg: IpdConfig, *, dry_run: bool = False) -> dict[
                 "adrs": existing_index.get("adrs"),
             }
             if existing_comparable != new_index_comparable:
-                drifted = True
-        if not drifted:
+                ipd_drifted = True
+        if not ipd_drifted:
             existing_log = log_path.read_text(encoding="utf-8").replace("\r\n", "\n")
             if existing_log != new_log:
-                drifted = True
+                ipd_drifted = True
+
+    adr_root = repo / cfg.adr_dir
+    adr_index_path = adr_root / "index.md"
+    adr_index_drifted = False
+    new_adr_index: str | None = None
+    if adr_root.is_dir():
+        new_adr_index = render_adr_index_md(adrs)
+        if not adr_index_path.is_file():
+            adr_index_drifted = True
+        else:
+            existing_adr_index = adr_index_path.read_text(encoding="utf-8").replace("\r\n", "\n")
+            if existing_adr_index != new_adr_index:
+                adr_index_drifted = True
 
     if not dry_run:
         payload = {
@@ -354,11 +395,16 @@ def rebuild_index(repo: Path, cfg: IpdConfig, *, dry_run: bool = False) -> dict[
         }
         index_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         log_path.write_text(new_log, encoding="utf-8")
+        if new_adr_index is not None:
+            adr_index_path.write_text(new_adr_index, encoding="utf-8")
 
     return {
         "items_count": len(items),
         "adrs_count": len(adrs),
-        "drifted": drifted,
+        "drifted": ipd_drifted or adr_index_drifted,
+        "ipd_drifted": ipd_drifted,
+        "adr_index_drifted": adr_index_drifted,
         "index_path": to_posix(index_path, repo),
         "log_path": to_posix(log_path, repo),
+        "adr_index_path": to_posix(adr_index_path, repo) if adr_root.is_dir() else None,
     }

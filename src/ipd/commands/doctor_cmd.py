@@ -132,20 +132,21 @@ def inspect_repo_health(repo: Path) -> dict[str, Any]:
         fix_hint="ipd init",
     )
 
+    sync_info: dict[str, Any] | None = None
     if cfg is not None:
         try:
             sync_info = rebuild_index(repo, cfg, dry_run=True)
-            drifted = bool(sync_info.get("drifted"))
+            ipd_drifted = bool(sync_info.get("ipd_drifted"))
             _record_check(
                 checks,
                 issues,
                 name="ipd.index",
                 category="ipd",
-                ok=not drifted,
+                ok=not ipd_drifted,
                 path=".ipd/index.json",
-                message="Index and log match frontmatter" if not drifted else "Index or log drift detected",
+                message="Index and log match frontmatter" if not ipd_drifted else "Index or log drift detected",
                 severity="error",
-                fix_hint="ipd sync" if drifted else "",
+                fix_hint="ipd sync" if ipd_drifted else "",
             )
         except IpdError as exc:
             _record_check(
@@ -211,6 +212,8 @@ def inspect_repo_health(repo: Path) -> dict[str, Any]:
     adr_dir = cfg.adr_dir if cfg is not None else "docs/adr"
 
     agents_path = repo / "AGENTS.md"
+    agents_valid = False
+    agents_content = ""
     if not agents_path.is_file():
         _record_check(
             checks,
@@ -224,21 +227,22 @@ def inspect_repo_health(repo: Path) -> dict[str, Any]:
             fix_hint="ipd init --agents",
         )
     else:
-        content = agents_path.read_text(encoding="utf-8")
-        valid = bool(content.strip()) and _has_markdown_heading(content)
+        agents_content = agents_path.read_text(encoding="utf-8")
+        agents_valid = bool(agents_content.strip()) and _has_markdown_heading(agents_content)
         _record_check(
             checks,
             issues,
             name="project.agents",
             category="project",
-            ok=valid,
+            ok=agents_valid,
             path="AGENTS.md",
-            message="Valid AGENTS.md" if valid else "AGENTS.md must be non-empty and contain a '# ' heading",
+            message="Valid AGENTS.md" if agents_valid else "AGENTS.md must be non-empty and contain a '# ' heading",
             severity="error",
         )
 
     spec_path = repo / "SPEC.md"
-    if not spec_path.is_file():
+    spec_exists = spec_path.is_file()
+    if not spec_exists:
         _record_check(
             checks,
             issues,
@@ -302,6 +306,92 @@ def inspect_repo_health(repo: Path) -> dict[str, Any]:
         severity="warning",
         fix_hint="ipd init --adr",
     )
+
+    if agents_valid and (spec_exists or adr_exists):
+        missing_refs: list[str] = []
+        if spec_exists and "SPEC.md" not in agents_content:
+            missing_refs.append("SPEC.md")
+        if adr_exists and adr_dir not in agents_content:
+            missing_refs.append(f"{adr_dir}/index.md")
+        if missing_refs:
+            refs_text = ", ".join(missing_refs)
+            _record_check(
+                checks,
+                issues,
+                name="project.agents_refs",
+                category="project",
+                ok=False,
+                path="AGENTS.md",
+                message=f"AGENTS.md does not reference {refs_text}",
+                severity="warning",
+                fix_hint=f"Reference {refs_text} in AGENTS.md",
+            )
+        else:
+            _record_check(
+                checks,
+                issues,
+                name="project.agents_refs",
+                category="project",
+                ok=True,
+                path="AGENTS.md",
+                message="AGENTS.md references project documentation",
+            )
+
+    if adr_exists:
+        adr_index_rel = f"{adr_dir}/index.md"
+        adr_index_path = repo / adr_index_rel
+        if not adr_index_path.is_file():
+            _record_check(
+                checks,
+                issues,
+                name="project.adr_index",
+                category="project",
+                ok=False,
+                path=adr_index_rel,
+                message=f"Missing ADR index {adr_index_rel}",
+                severity="warning",
+                fix_hint="ipd sync" if cfg is not None else "ipd init --adr",
+            )
+        elif sync_info is not None and bool(sync_info.get("adr_index_drifted")):
+            _record_check(
+                checks,
+                issues,
+                name="project.adr_index",
+                category="project",
+                ok=False,
+                path=adr_index_rel,
+                message=f"ADR index {adr_index_rel} is out of sync with ADRs",
+                severity="warning",
+                fix_hint="ipd sync",
+            )
+        elif sync_info is None:
+            adr_index_content = adr_index_path.read_text(encoding="utf-8")
+            adr_index_valid = bool(adr_index_content.strip()) and _has_markdown_heading(adr_index_content)
+            _record_check(
+                checks,
+                issues,
+                name="project.adr_index",
+                category="project",
+                ok=adr_index_valid,
+                path=adr_index_rel,
+                message=(
+                    f"ADR index {adr_index_rel} exists"
+                    if adr_index_valid
+                    else f"ADR index {adr_index_rel} must be non-empty and contain a '# ' heading"
+                ),
+                severity="warning",
+                fix_hint="ipd sync" if not adr_index_valid else "",
+            )
+        else:
+            _record_check(
+                checks,
+                issues,
+                name="project.adr_index",
+                category="project",
+                ok=True,
+                path=adr_index_rel,
+                message=f"ADR index {adr_index_rel} is up to date",
+            )
 
     ipd_ok = not any(issue["category"] == "ipd" for issue in issues)
     project_ok = not any(issue["category"] == "project" for issue in issues)

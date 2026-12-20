@@ -11,6 +11,7 @@ from ipd.commands.doctor_cmd import inspect_repo_health
 from ipd.config import IpdConfig, load_config, normalize_adr_dir, save_config
 from ipd.errors import EXIT_CONFLICT, IpdError
 from ipd.paths import to_posix, utc_now_iso
+from ipd.store import render_adr_index_md, scan_adrs
 
 _EMPTY_LOG = (
     "# IPD Log\n\n"
@@ -19,10 +20,16 @@ _EMPTY_LOG = (
     "|---|---|---|---|---|\n"
 )
 
-_AGENTS_STUB = (
-    "# AGENTS.md\n\n"
-    "Repository guidance and conventions for AI coding agents.\n"
-)
+
+def _build_agents_stub(adr_dir: str) -> str:
+    adr_index = f"{adr_dir}/index.md"
+    return (
+        "# AGENTS.md\n\n"
+        "Repository guidance and conventions for AI coding agents.\n\n"
+        "## Project Documentation\n\n"
+        "- **Specification:** [SPEC.md](SPEC.md) — current verified system behavior and contracts.\n"
+        f"- **Architecture Decisions:** [{adr_index}]({adr_index}) — recorded architectural decisions (`{adr_dir}/`).\n"
+    )
 
 _SPEC_STUB = (
     "# SPEC.md\n\n"
@@ -145,7 +152,7 @@ def run_init(
 
     want_spec = spec or with_spec
     for rel_path, stub_content, requested in (
-        ("AGENTS.md", _AGENTS_STUB, agents),
+        ("AGENTS.md", _build_agents_stub(normalized_adr_dir), agents),
         ("SPEC.md", _SPEC_STUB, want_spec),
         ("README.md", _README_STUB, readme),
     ):
@@ -167,12 +174,28 @@ def run_init(
                 docs_dir.mkdir(parents=True, exist_ok=True)
 
     adr_path = repo / normalized_adr_dir
-    if adr_path.exists():
+    adr_dir_existed = adr_path.exists()
+    if adr_dir_existed:
         _add_unique(preserved, normalized_adr_dir)
     elif adr:
         created.append(normalized_adr_dir)
         if not dry_run:
             adr_path.mkdir(parents=True, exist_ok=True)
+
+    adr_index_rel = f"{normalized_adr_dir}/index.md"
+    adr_index_path = repo / adr_index_rel
+    if adr_index_path.is_file():
+        if adr or adr_dir_existed:
+            _add_unique(preserved, adr_index_rel)
+    elif adr:
+        created.append(adr_index_rel)
+        if not dry_run:
+            try:
+                adrs = scan_adrs(repo, normalized_adr_dir)
+            except IpdError:
+                adrs = []
+            adr_index_path.parent.mkdir(parents=True, exist_ok=True)
+            adr_index_path.write_text(render_adr_index_md(adrs), encoding="utf-8")
 
     git_dir = repo / ".git"
     if not no_git and git_dir.exists():

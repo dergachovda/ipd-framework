@@ -43,9 +43,11 @@
           "supersedes": "0001"
         }
       },
+      "expect_files_exist": ["docs/adr/index.md"],
       "expect_file_contains": {
         "docs/adr/0001-first-choice.md": "superseded_by: \"0002\"",
-        "docs/adr/0002-second-choice.md": "supersedes: \"0001\""
+        "docs/adr/0002-second-choice.md": "supersedes: \"0001\"",
+        "docs/adr/index.md": "| 0001 | superseded |"
       }
     }
   ]

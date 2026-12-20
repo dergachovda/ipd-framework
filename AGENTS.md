@@ -10,19 +10,8 @@
 |---|---|---|
 | Constitution | Core concept, Inversion-of-Control principles, layer responsibilities, and tooling strategy. | [CONSTITUTION.md](CONSTITUTION.md) |
 | Specification | `schema_version: 1` CLI/JSON contract, storage layout, and golden test requirements. | [SPEC.md](SPEC.md) |
+| Architecture Decisions | Recorded architectural decisions and rationale. | [docs/adr/index.md](docs/adr/index.md) |
 | Migration | Upgrade guide from v1 (`0.4.0`) to v2 (`2.0.0`). | [MIGRATION.md](MIGRATION.md) |
-
-## Available Skills
-
-| Skill | Description | Source |
-|---|---|---|
-| `ipd` | Thin user-level harness adapter delegating `/ipd` workflows to `ipd --json <subcommand>`. | [src/ipd/assets/skills/ipd/SKILL.md](src/ipd/assets/skills/ipd/SKILL.md) |
-
-## Available Workflows
-
-| Workflow | Description | Instructions |
-|---|---|---|
-| IPD | Ideas → Plans → Decisions tracking | [.ipd/AGENTS.md](.ipd/AGENTS.md) |
 
 ## Tech Stack & Conventions
 

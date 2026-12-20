@@ -48,7 +48,12 @@
         },
         "error": null
       },
-      "expect_files_exist": ["AGENTS.md", "SPEC.md", "README.md", "docs/adr"]
+      "expect_files_exist": ["AGENTS.md", "SPEC.md", "README.md", "docs/adr", "docs/adr/index.md"],
+      "expect_file_contains": {
+        "AGENTS.md": "docs/adr/index.md",
+        "SPEC.md": "# SPEC.md",
+        "docs/adr/index.md": "# Architecture Decision Records"
+      }
     },
     {
       "args": ["doctor", "--json"],

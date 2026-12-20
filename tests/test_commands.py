@@ -344,3 +344,69 @@ def test_init_docs_flag_conflict_and_cli_help_version(tmp_path: Path, capsys: py
     assert "doctor" in out and "version" in out
 
     assert main(["help", "unknown"]) == EXIT_CONFLICT
+
+
+def test_adr_index_and_agents_refs_across_init_sync_close_doctor(tmp_path: Path) -> None:
+    (tmp_path / ".git" / "info").mkdir(parents=True)
+    run_init(tmp_path, agents=True, spec=True, readme=True, adr=True)
+
+    agents_text = (tmp_path / "AGENTS.md").read_text(encoding="utf-8")
+    assert "ipd" not in agents_text.lower()
+    assert "SPEC.md" in agents_text
+    assert "docs/adr/index.md" in agents_text
+
+    adr_index_path = tmp_path / "docs/adr/index.md"
+    assert adr_index_path.is_file()
+    adr_index_text = adr_index_path.read_text(encoding="utf-8")
+    assert "ipd" not in adr_index_text.lower()
+    assert "# Architecture Decision Records" in adr_index_text
+
+    # Close two items (second supersedes first) and verify docs/adr/index.md updates
+    run_next_id(tmp_path, slug="first-adr", title="First ADR")
+    run_close(tmp_path, item_id="0001", title="First Decision", spec_impact="minor")
+    run_next_id(tmp_path, slug="second-adr", title="Second ADR")
+    run_close(tmp_path, item_id="0002", title="Second Decision", supersedes="0001", spec_impact="breaking")
+
+    updated_index = adr_index_path.read_text(encoding="utf-8")
+    assert "| 0001 | superseded | First Decision | minor | [0001-first-adr.md](0001-first-adr.md) |" in updated_index
+    assert "| 0002 | accepted | Second Decision | breaking | [0002-second-adr.md](0002-second-adr.md) |" in updated_index
+
+    # Hand-editing docs/adr/index.md triggers DRIFT_DETECTED and doctor project.adr_index (project_ok=False, ipd_ok=True)
+    adr_index_path.write_text("# Manually edited\n", encoding="utf-8")
+    with pytest.raises(IpdError) as drift_exc:
+        run_sync(tmp_path, check=True)
+    assert drift_exc.value.code == "DRIFT_DETECTED"
+
+    drifted_doc = run_doctor(tmp_path)
+    assert drifted_doc["healthy"] is False
+    assert drifted_doc["ipd_ok"] is True
+    assert drifted_doc["project_ok"] is False
+    assert "project.adr_index" in {i["name"] for i in drifted_doc["issues"]}
+
+    # Deleting docs/adr/index.md also triggers project.adr_index, and init --adr restores it
+    adr_index_path.unlink()
+    missing_doc = run_doctor(tmp_path)
+    assert "project.adr_index" in {i["name"] for i in missing_doc["issues"]}
+    run_init(tmp_path, adr=True)
+    assert adr_index_path.is_file()
+    assert run_doctor(tmp_path)["healthy"] is True
+
+    # AGENTS.md missing SPEC.md or docs/adr triggers project.agents_refs
+    (tmp_path / "AGENTS.md").write_text("# Custom Agents\n\nNo doc links yet.\n", encoding="utf-8")
+    missing_refs_doc = run_doctor(tmp_path)
+    assert missing_refs_doc["healthy"] is False
+    assert missing_refs_doc["ipd_ok"] is True
+    assert missing_refs_doc["project_ok"] is False
+    assert "project.agents_refs" in {i["name"] for i in missing_refs_doc["issues"]}
+
+    (tmp_path / "AGENTS.md").write_text("# Custom Agents\n\nSee SPEC.md and docs/adr/index.md.\n", encoding="utf-8")
+    assert run_doctor(tmp_path)["healthy"] is True
+
+    # Custom --adr-dir links correctly in AGENTS.md and creates <adr_dir>/index.md
+    custom_repo = tmp_path / "custom_repo"
+    custom_repo.mkdir()
+    run_init(custom_repo, no_git=True, adr_dir="architecture/decisions", agents=True, spec=True, readme=True, adr=True)
+    custom_agents = (custom_repo / "AGENTS.md").read_text(encoding="utf-8")
+    assert "architecture/decisions/index.md" in custom_agents
+    assert (custom_repo / "architecture/decisions/index.md").is_file()
+    assert run_doctor(custom_repo)["healthy"] is True

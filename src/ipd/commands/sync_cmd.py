@@ -23,7 +23,7 @@ def run_sync(
     if check and result["drifted"]:
         raise IpdError(
             "DRIFT_DETECTED",
-            "Index or log drift detected; run 'ipd sync' to regenerate .ipd/index.json and .ipd/log.md",
+            "Index or log drift detected; run 'ipd sync' to regenerate .ipd/index.json, .ipd/log.md, and <adr_dir>/index.md",
             EXIT_IO,
         )
 

@@ -36,7 +36,7 @@ ipd init --committed --adr
 
 ## 3. Move ADRs and Add YAML Frontmatter
 
-1. Move accepted ADRs from `.ipd/decisions/NNNN-*.md` into `docs/adr/NNNN-*.md` (or your configured `--adr-dir`).
+1. Move accepted ADRs from `.ipd/decisions/NNNN-*.md` into `docs/adr/NNNN-*.md` (or your configured `--adr-dir`), rename v1 `# IPD-NNNN:` headings to `# ADR-NNNN:`, and strip any IPD workflow/tracker references so `docs/adr/` stays IPD-agnostic.
 2. Add YAML frontmatter to existing ideas, plans, and ADRs so `ipd` can parse and index them deterministically:
    - **Ideas / Plans:** `id`, `kind` (`"idea"` | `"plan"`), `status` (`"idea"` | `"planned"` | `"in_progress"` | `"implemented"` | `"dropped"` | `"rejected"` | `"wont_fix"`), `title`, `created`, `updated` (plus optional `parent`, `children`, `tags`, `reason`).
    - **ADRs:** `id`, `status` (`"accepted"` | `"superseded"`), `title`, `created`, `tags`, `symptoms`, `verification`, `spec_impact` (`"none"` | `"minor"` | `"breaking"`), plus optional `supersedes` / `superseded_by`.
@@ -50,6 +50,7 @@ Once v2 frontmatter is in place, delete v1-only artifacts from `.ipd/`:
 - `.ipd/.sessions/`
 - `.ipd/.version`
 - `0000-template.md` stubs under `.ipd/ideas/`, `.ipd/plans/`, and `.ipd/decisions/`
+- Any IPD workflow or skill references in the repository root `AGENTS.md` (so only the user's installed harness knows the `ipd` skill)
 
 ## 5. Regenerate Index & Verify Health
 
@@ -58,4 +59,4 @@ ipd sync
 ipd doctor
 ```
 
-`ipd sync` rebuilds `.ipd/index.json` and `.ipd/log.md` from YAML frontmatter. `ipd doctor` verifies `.ipd/` integrity, Git ignore/exclude hygiene, and `AGENTS.md` / `SPEC.md` / `README.md` / `docs/adr/`.
+`ipd sync` rebuilds `.ipd/index.json`, `.ipd/log.md`, and `docs/adr/index.md` from YAML frontmatter. `ipd doctor` verifies `.ipd/` integrity, Git ignore/exclude hygiene, `AGENTS.md` / `SPEC.md` / `README.md` / `docs/adr/`, `AGENTS.md` doc references, and `docs/adr/index.md`.

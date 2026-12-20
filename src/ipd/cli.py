@@ -75,7 +75,7 @@ def _build_parser() -> tuple[IpdArgumentParser, dict[str, argparse.ArgumentParse
     p_init.add_argument("--spec", "--with-spec", dest="spec", action="store_true", help="Create SPEC.md stub if missing")
     p_init.add_argument("--readme", action="store_true", help="Create README.md stub if missing")
     p_init.add_argument("--docs", action="store_true", help="Create docs/ directory if missing")
-    p_init.add_argument("--adr", action="store_true", help="Create ADR directory if missing")
+    p_init.add_argument("--adr", action="store_true", help="Create ADR directory and index.md if missing")
 
     subparser_map["doctor"] = subparsers.add_parser("doctor", parents=[global_flags], help="Run read-only repository health diagnostics")
 
