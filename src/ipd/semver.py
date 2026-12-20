@@ -86,6 +86,14 @@ def parse_version(raw: str) -> ParsedVersion:
     return ParsedVersion(major=major, minor=minor, patch=patch, prerelease=prerelease)
 
 
+def normalize_version_str(raw: str) -> str:
+    """Strip a leading 'v'/'V' prefix from a version tag (e.g. 'v2.0.0' -> '2.0.0')."""
+    cleaned = raw.strip()
+    if len(cleaned) >= 2 and cleaned[0] in ("v", "V") and cleaned[1].isdigit():
+        return cleaned[1:]
+    return cleaned
+
+
 def is_newer_version(candidate: str, current: str) -> bool:
     """Return True if candidate represents a strictly newer version than current."""
     try:

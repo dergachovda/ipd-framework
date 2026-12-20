@@ -3,6 +3,11 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
+## [Unreleased]
+
+### Changed
+- Normalized `latest_version` in `ipd version --check` and `ipd update` to omit the leading `v` prefix for consistency with `current_version` (while preserving raw Git tags in `install_target`).
+
 ## [2.0.0] - 2026-12-20
 
 ### Added

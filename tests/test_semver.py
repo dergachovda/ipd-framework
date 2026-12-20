@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from ipd.semver import is_newer_version, parse_version
+from ipd.semver import is_newer_version, normalize_version_str, parse_version
 
 
 def test_parse_version_handles_tags_and_prereleases() -> None:
@@ -48,3 +48,9 @@ def test_invalid_versions() -> None:
         parse_version("not-a-version")
     assert is_newer_version("not-a-version", "2.0.0") is False
     assert is_newer_version("2.1.0", "bad") is False
+
+
+def test_normalize_version_str() -> None:
+    assert normalize_version_str("v2.0.0") == "2.0.0"
+    assert normalize_version_str("V2.1.0-rc1") == "2.1.0-rc1"
+    assert normalize_version_str("2.0.0") == "2.0.0"
