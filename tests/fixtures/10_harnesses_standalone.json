@@ -23,7 +23,7 @@
         ".gemini/config/skills/ipd/SKILL.md"
       ],
       "expect_file_contains": {
-        ".ipd/VERSION": "2.0.1",
+        ".ipd/VERSION": "2.0.2",
         ".ipd/harnesses.json": ".ipd/skills/ipd"
       }
     },
