@@ -14,56 +14,64 @@
   - `AGENTS.md`
   - `SPEC.md` (optional, created when `ipd init --with-spec` is passed)
   - `docs/adr/` (default ADR directory; configurable via `--adr-dir <path>`)
-- **Tracker & work items (`.ipd/`, committed for multi-PC continuity):**
-  - `.ipd/config.json` — stores `schema_version` (`1`) and `adr_dir`
+- **Tracker & work items (`.ipd/`, committed by default for multi-PC continuity, or local via `--local`):**
+  - `.ipd/config.json` — stores `schema_version` (`1`), `adr_dir`, and `storage_mode` (`"committed"` | `"local"`)
   - `.ipd/nextid` — plain-text monotonic counter
   - `.ipd/index.json` — machine-readable work-item index
-  - `.ipd/log.md` — derived markdown index generated from metadata / `index.json`
+  - `.ipd/log.md` — derived markdown index generated from YAML frontmatter / `index.json`
   - `.ipd/ideas/` — idea stubs and specifications
   - `.ipd/plans/` — implementation plans
 - **Ephemeral state (`.ipd/`, `.gitignore`d):**
-  - `.ipd/.sessions/` — active session claim files
-  - `.ipd/nextid.lock` — transient lock file
+  - `.ipd/nextid.lock` — transient lock file (`.sessions/` is removed in v2)
 
-> Ignoring only `.ipd/.sessions/` and `.ipd/nextid.lock` resolves the v1 conflict where `.ipd/` was excluded while rules required staging `.ipd/nextid`.
+> When `storage_mode` is `"committed"`, only `.ipd/nextid.lock` is ignored in `.gitignore`. When `--local` is passed, `.ipd/` is added to `.git/info/exclude`. Outside a Git repository (`--no-git` or auto-detected), `ipd init` initializes `.ipd/` cleanly without touching Git metadata.
 
 ### User-Level Configuration
 
-- `~/.config/ipd/harnesses.json` — registry of connected agent harnesses (Antigravity, Claude Code, Copilot) whose thin skill links are refreshed by `ipd update`.
+- `~/.config/ipd/harnesses.json` — registry of connected agent harnesses (Antigravity, Claude Code, Copilot) whose single thin `ipd` skill link is refreshed by `ipd update`.
 
 ---
 
-## 2. Identifiers, Lifecycle States & Metadata
+## 2. Identifiers, Frontmatter Schema & Lifecycle
 
 ### Canonical ID
 
 - **Format:** 4-digit zero-padded monotonic integer `NNNN` (`0000` is reserved; IDs are never reused).
 - Unifies v1 `NNNN`, `PLAN-NNNN`, and `IPD-NNNN` drift into one canonical `NNNN` identifier.
 
-### Lifecycle States
+### YAML Frontmatter Schema
+
+All work items and ADRs use YAML frontmatter so the CLI can read and update metadata deterministically without touching prose bodies.
+
+- **Work items (`.ipd/ideas/<NNNN>-<slug>.md`, `.ipd/plans/<NNNN>-<slug>.md`):**
+  - Required: `id`, `kind` (`idea` | `plan`), `status`, `title`, `created`, `updated`
+  - Optional: `parent`, `children`, `tags`, `reason`
+  - Plan files include a `## Verification / Acceptance Criteria` section (and do **not** include a `## Commit message` section).
+- **ADRs (`<adr_dir>/<NNNN>-<slug>.md`):**
+  - Required: `id`, `status` (`accepted` | `superseded`), `title`, `created`, `tags`, `symptoms`, `verification`, `spec_impact` (`none` | `minor` | `breaking`)
+  - Optional: `supersedes`, `superseded_by`
+  - ADR prose bodies are immutable; `ipd close --supersedes <OLD>` updates only frontmatter `status` and `superseded_by` on the old ADR.
+
+### Single Canonical Lifecycle Status
 
 | Artifact | Valid States |
 |---|---|
-| **Idea** | `Idea`, `Planned`, `Implemented`, `Dropped`, `Rejected`, `Won't Fix` |
-| **Plan** | `Draft`, `In Progress`, `Implemented`, `Dropped`, `Rejected`, `Won't Fix` |
-| **ADR** | `Accepted`, `Superseded` (with `supersedes` / `superseded_by` `NNNN` reference) |
+| **Work item (`NNNN`)** | `idea` → `planned` → `in_progress` → `implemented`, or terminal `dropped` / `rejected` / `wont_fix` |
+| **ADR (`NNNN`)** | `accepted` → `superseded` |
 
-### Structured ADR & Spec-Bridge Metadata
-
-- ADRs include structured lookup fields for search and triage: `Tags`, `Symptoms`, and `Verification`.
-- Optional `spec_impact: none | minor | breaking` bridges immutable ADR rationale (`docs/adr/`) with living system truth (`SPEC.md`).
+The CLI keeps idea and plan frontmatter `status` synchronized for the same `NNNN`.
 
 ### Decomposition (`parent` / `children`)
 
 - **Flat child IDs:** Every child item receives a standard monotonic `NNNN` ID (never hierarchical sub-IDs).
 - **Metadata links:** Each child records `parent: <NNNN>`, and the parent records `children: [<NNNN>, ...]`. Recursive splitting is supported; dependency cycles are rejected with exit code `2`.
-- **Parent umbrella lifecycle:** After decomposition, the parent remains open (`Planned` / `In Progress`) tracking child progress in `index.json` and generated `log.md`.
-- **Closure guardrail:** `ipd close <parent>` requires all children to be in a terminal state (`Implemented`, `Dropped`, `Rejected`, `Won't Fix`), unless `--force` is passed. Attempting to close a parent with open children without `--force` returns exit code `2` (state conflict, e.g., `OPEN_CHILDREN`).
+- **Parent umbrella lifecycle:** After decomposition, the parent remains open (`planned` / `in_progress`) tracking child progress in `index.json` and generated `log.md`.
+- **Closure guardrail:** `ipd close <parent>` requires all children to be in a terminal state (`implemented`, `dropped`, `rejected`, `wont_fix`), unless `--force` is passed. Attempting to close a parent with open children without `--force` returns exit code `2` (`OPEN_CHILDREN`).
 
-### Crash Recovery
+### Transient Lock & Crash Recovery
 
-- `ipd status` inspects `.ipd/.sessions/` and `.ipd/nextid.lock` and reports `stale_locks` so interrupted sessions can be diagnosed and cleared safely.
-- Lock acquisition timeouts exit with code `3`.
+- ID allocation acquires `.ipd/nextid.lock` atomically (`O_CREAT | O_EXCL`), writing the local PID and ISO-8601 UTC timestamp, and releases it immediately after updating `.ipd/nextid`.
+- Stale locks past TTL (default `30s` or dead local PID) are reported by `ipd status` (`stale_locks`) and safely recoverable; active contention past timeout exits with code `3` (`LOCK_TIMEOUT`).
 
 ---
 
@@ -117,29 +125,35 @@ Failure (`ok: false`):
 
 ### Commands
 
-- **`ipd init [--adr-dir <path>] [--with-spec]`**
-  - Idempotent repository setup. Creates `.ipd/config.json` (`schema_version: 1`), `.ipd/nextid`, `.ipd/index.json`, `.ipd/log.md`, and `.gitignore` rules for `.sessions/` and `nextid.lock`.
-  - Preserves existing `AGENTS.md`, `SPEC.md`, and `docs/adr/`.
-- **`ipd status`**
-  - Returns `next_id`, `active_sessions`, `open_plans` (including parent/child decomposition progress when children exist), and `stale_locks`.
-- **`ipd next-id <slug> --title "<text>" [--claim-session]`**
-  - Atomically claims the next `NNNN` under lock, creates the idea stub in `.ipd/ideas/`, updates `index.json`/`log.md`, and optionally writes `.ipd/.sessions/<NNNN>`.
-- **`ipd split <NNNN> --child "<slug>:<title>" [--child ...] [--kind idea|plan] [--from-json <path|->] [--claim-session]`**
-  - Validates that parent `<NNNN>` exists and is not in a terminal state, and validates all child specs up front (exits with code `2` on invalid input or state conflict before touching `.ipd/nextid`).
-  - Acquires `.ipd/nextid.lock` once to atomically allocate all child `NNNN` IDs in a single batch (all-or-nothing).
-  - Creates child stubs in `.ipd/ideas/` (and `.ipd/plans/` when `--kind plan`) with `parent: <NNNN>`, appends child IDs to the parent's `children` list, optionally creates `.ipd/.sessions/<child>` when `--claim-session` is set, and rebuilds `index.json`/`log.md`.
-  - Returns `{ "parent": "<NNNN>", "children": [...] }` in JSON `data`.
-- **`ipd close <NNNN> --title "<text>" [--spec-impact none|minor|breaking] [--supersedes <NNNN>] [--force]`**
-  - Enforces the parent-umbrella guardrail: if `<NNNN>` has non-terminal children and `--force` is not set, exits with code `2` (`OPEN_CHILDREN`).
-  - Writes the final ADR to `adr_dir`, updates idea/plan statuses to `Implemented` (and superseded ADR status if `--supersedes` is provided), releases `.ipd/.sessions/<NNNN>`, and rebuilds `index.json`/`log.md`.
-- **`ipd update [--check] [--version <tag>] [--force]`**
-  - Checks GitHub Releases API (`releases/latest`), verifies clean `git status` if updating a local clone, updates the binary/package, and atomically refreshes symlinks (`ln -sfn`, copy fallback on Windows/WSL) for harnesses in `~/.config/ipd/harnesses.json`.
+1. **`ipd init [--adr-dir <path>] [--with-spec] [--local] [--no-git]`**
+   - Idempotent setup. Creates `.ipd/config.json` (`schema_version: 1`), `.ipd/nextid`, `.ipd/index.json`, `.ipd/log.md`, and `.gitignore` rule for `nextid.lock` (or `.git/info/exclude` for `.ipd/` when `--local` is passed; skips Git files with `--no-git` or outside a Git repo). Preserves existing `AGENTS.md`, `SPEC.md`, and `docs/adr/`.
+2. **`ipd status`**
+   - Returns `next_id`, `in_progress`, `open_items` (including parent/child decomposition progress when children exist), and `stale_locks`.
+3. **`ipd next-id <slug> --title "<text>" [--tag <t> ...]`**
+   - Atomically claims the next `NNNN` under `.ipd/nextid.lock`, creates the idea stub in `.ipd/ideas/` with YAML frontmatter (`status: idea`), and updates `index.json`/`log.md`.
+4. **`ipd plan <NNNN> [--start]`**
+   - Creates `.ipd/plans/<NNNN>-<slug>.md` with YAML frontmatter and `## Verification / Acceptance Criteria`, sets status to `planned` (or `in_progress` with `--start`), and updates `index.json`/`log.md`.
+5. **`ipd split <NNNN> --child "<slug>:<title>" [--child ...] [--kind idea|plan] [--from-json <path|->]`**
+   - Validates parent `<NNNN>` exists and is non-terminal, and validates all child specs up front (`exit 2` before touching `.ipd/nextid`).
+   - Acquires `.ipd/nextid.lock` once to atomically allocate all child `NNNN` IDs in a single batch, creates child stubs with `parent: <NNNN>`, appends child IDs to the parent's `children` list, rebuilds `index.json`/`log.md`, and returns `{ "parent": "<NNNN>", "children": [...] }`.
+6. **`ipd set-status <NNNN> <idea|planned|in_progress|dropped|rejected|wont_fix> [--reason "<text>"]`**
+   - Updates item frontmatter `status` (and optional `reason`) and rebuilds `index.json`/`log.md`. Rejects `implemented` directly (`exit 2`) — completion must go through `ipd close`.
+7. **`ipd close <NNNN> --title "<text>" [--spec-impact none|minor|breaking] [--supersedes <NNNN>] [--tag <t> ...] [--force]`**
+   - Enforces the parent-umbrella guardrail (`exit 2`, `OPEN_CHILDREN` if non-terminal children exist without `--force`).
+   - Writes the final ADR to `adr_dir`, sets work-item status to `implemented` (and updates only frontmatter `status`/`superseded_by` on `<OLD>` when `--supersedes` is provided), and rebuilds `index.json`/`log.md`.
+8. **`ipd sync [--check]`**
+   - Parses YAML frontmatter across `.ipd/ideas/`, `.ipd/plans/`, and `adr_dir`, validates consistency, and regenerates `index.json` and `log.md`. With `--check`, exits non-zero (`exit 3`) if drift is detected without mutating files.
+9. **`ipd search [--query "<text>"] [--status <state>] [--tag <t>] [--symptom <s>] [--parent <NNNN>]`**
+   - Searches `index.json` / ADRs / work items by text, status, tag, symptom, or parent ID.
+10. **`ipd update [--check] [--version <tag>] [--force]`**
+    - Checks GitHub Releases API (`releases/latest`), verifies clean `git status` if updating a local clone, updates the binary/package, and atomically refreshes the single thin `ipd` skill link (`ln -sfn`, copy fallback on Windows/WSL) for harnesses in `~/.config/ipd/harnesses.json`.
 
 ### Data & Execution Conventions
 
 - **Timestamps:** ISO-8601 UTC (e.g., `2026-12-20T10:42:56Z`).
 - **Paths:** POSIX-normalized forward-slash paths in JSON payloads and generated files.
-- **Process execution:** Arg arrays only (`subprocess` / Rust `Command`) — never shell strings.
+- **Process execution:** Arg arrays only (`subprocess` / Rust `Command`) — never shell strings, and zero Git Bash / MSYS2 runtime dependency on Windows.
+- **Git neutrality:** The CLI never executes `git add` or `git commit` in target repositories.
 
 ---
 
@@ -148,9 +162,9 @@ Failure (`ok: false`):
 Golden contract tests under `tests/fixtures/` serve as the compatibility gate between the initial Python + `uv` implementation and any future Rust port. The suite verifies:
 
 1. Exit codes (`0`, `2`, `3`, `4`) and exact `schema_version: 1` JSON envelope structure on `--json`.
-2. `--dry-run` non-mutation across mutating commands.
-3. Idempotency of `ipd init` and preservation of existing `AGENTS.md`, `SPEC.md`, and `docs/adr/`.
-4. Atomic lock safety of `ipd next-id` and timeout behavior (`exit 3`).
-5. Deterministic `index.json` and `log.md` regeneration on `ipd close` (including `--spec-impact` and `--supersedes`).
-6. Safe release check and harness link refresh behavior on `ipd update`.
-7. `ipd split` atomic batch allocation, upfront validation before ID burn, `parent`/`children` metadata linking, recursive splits, `--dry-run`, and `ipd close` parent-umbrella guardrail (`exit 2` with open children; success once terminal or with `--force`).
+2. `--dry-run` non-mutation across all mutating commands.
+3. `ipd init` idempotency, `--local` (`.git/info/exclude`), `--no-git`, and preservation of existing `AGENTS.md`, `SPEC.md`, and `docs/adr/`.
+4. YAML frontmatter round-tripping and unified lifecycle transitions (`next-id`, `plan`, `set-status`, `close`).
+5. Transient `nextid.lock` atomicity, timeout (`exit 3`), and stale-lock reporting/recovery in `ipd status`.
+6. `ipd split` batch atomicity, upfront validation before ID burn, `parent`/`children` metadata, recursive splits, and `ipd close` parent-umbrella guardrail (`exit 2` with open children; success once terminal or with `--force`).
+7. `ipd sync` / `sync --check` drift detection, `ipd search` filtering, and `ipd update` harness link refresh.
