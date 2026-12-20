@@ -8,8 +8,16 @@ from pathlib import Path
 from typing import Sequence
 
 from ipd import __version__
+from ipd.commands.close_cmd import run_close
 from ipd.commands.init_cmd import run_init
+from ipd.commands.next_id_cmd import run_next_id
+from ipd.commands.plan_cmd import run_plan
+from ipd.commands.search_cmd import run_search
+from ipd.commands.set_status_cmd import run_set_status
+from ipd.commands.split_cmd import run_split
 from ipd.commands.status_cmd import run_status
+from ipd.commands.sync_cmd import run_sync
+from ipd.commands.update_cmd import run_update
 from ipd.envelope import emit_output, error_envelope, success_envelope
 from ipd.errors import EXIT_CONFLICT, EXIT_IO, EXIT_OK, IpdError
 
@@ -60,17 +68,48 @@ def _build_parser() -> IpdArgumentParser:
 
     subparsers.add_parser("status", parents=[global_flags], help="Show tracker status and stale locks")
 
-    for name, help_text in (
-        ("next-id", "Atomically claim the next ID and create an idea stub"),
-        ("plan", "Create a plan for an existing work item"),
-        ("split", "Decompose an oversized item into flat NNNN child items"),
-        ("set-status", "Transition work-item status"),
-        ("close", "Write final ADR and mark work item implemented"),
-        ("sync", "Regenerate index.json and log.md from YAML frontmatter"),
-        ("search", "Search work items and ADRs"),
-        ("update", "Check/apply CLI updates and refresh harness links"),
-    ):
-        subparsers.add_parser(name, parents=[global_flags], help=help_text)
+    p_next = subparsers.add_parser("next-id", parents=[global_flags], help="Atomically claim the next ID and create an idea stub")
+    p_next.add_argument("slug", help="Kebab-case slug for the work item")
+    p_next.add_argument("--title", required=True, help="Human-readable title")
+    p_next.add_argument("--tag", action="append", default=[], help="Tag (repeatable)")
+
+    p_plan = subparsers.add_parser("plan", parents=[global_flags], help="Create a plan for an existing work item")
+    p_plan.add_argument("id", help="4-digit IPD ID")
+    p_plan.add_argument("--start", action="store_true", help="Set status directly to in_progress")
+
+    p_split = subparsers.add_parser("split", parents=[global_flags], help="Decompose an oversized item into flat NNNN child items")
+    p_split.add_argument("id", help="4-digit parent IPD ID")
+    p_split.add_argument("--child", action="append", default=[], help="Child spec as '<slug>:<title>' (repeatable)")
+    p_split.add_argument("--kind", default="idea", choices=("idea", "plan"), help="Artifact kind to scaffold for children")
+    p_split.add_argument("--from-json", dest="from_json", default=None, help="JSON file path or '-' for stdin")
+
+    p_set = subparsers.add_parser("set-status", parents=[global_flags], help="Transition work-item status")
+    p_set.add_argument("id", help="4-digit IPD ID")
+    p_set.add_argument("status", help="Target status")
+    p_set.add_argument("--reason", default=None, help="Optional reason for dropped/rejected/wont_fix")
+
+    p_close = subparsers.add_parser("close", parents=[global_flags], help="Write final ADR and mark work item implemented")
+    p_close.add_argument("id", help="4-digit IPD ID")
+    p_close.add_argument("--title", required=True, help="ADR title")
+    p_close.add_argument("--spec-impact", default="none", choices=("none", "minor", "breaking"), help="Impact on SPEC.md")
+    p_close.add_argument("--supersedes", default=None, help="4-digit ID of superseded ADR")
+    p_close.add_argument("--tag", action="append", default=[], help="Tag (repeatable)")
+    p_close.add_argument("--force", action="store_true", help="Override open-children umbrella guardrail")
+
+    p_sync = subparsers.add_parser("sync", parents=[global_flags], help="Regenerate index.json and log.md from YAML frontmatter")
+    p_sync.add_argument("--check", action="store_true", help="Check for drift without modifying files")
+
+    p_search = subparsers.add_parser("search", parents=[global_flags], help="Search work items and ADRs")
+    p_search.add_argument("--query", default=None, help="Case-insensitive text filter")
+    p_search.add_argument("--status", default=None, help="Filter by status")
+    p_search.add_argument("--tag", default=None, help="Filter by tag")
+    p_search.add_argument("--symptom", default=None, help="Filter ADRs by symptom")
+    p_search.add_argument("--parent", default=None, help="Filter items by parent NNNN ID")
+
+    p_update = subparsers.add_parser("update", parents=[global_flags], help="Check/apply CLI updates and refresh harness links")
+    p_update.add_argument("--check", action="store_true", help="Check for newer release without applying")
+    p_update.add_argument("--version", dest="target_version", default=None, help="Specific release tag")
+    p_update.add_argument("--force", action="store_true", help="Bypass clean git worktree check")
 
     return parser
 
@@ -119,12 +158,53 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         elif command == "status":
             data = run_status(repo)
-        else:
-            raise IpdError(
-                "NOT_IMPLEMENTED",
-                f"Command '{command}' is not implemented yet",
-                EXIT_CONFLICT,
+        elif command == "next-id":
+            data = run_next_id(repo, slug=ns.slug, title=ns.title, tags=ns.tag, dry_run=dry_run)
+        elif command == "plan":
+            data = run_plan(repo, item_id=ns.id, start=ns.start, dry_run=dry_run)
+        elif command == "split":
+            data = run_split(
+                repo,
+                parent_id=ns.id,
+                child_specs=ns.child,
+                kind=ns.kind,
+                from_json=ns.from_json,
+                dry_run=dry_run,
             )
+        elif command == "set-status":
+            data = run_set_status(repo, item_id=ns.id, status=ns.status, reason=ns.reason, dry_run=dry_run)
+        elif command == "close":
+            data = run_close(
+                repo,
+                item_id=ns.id,
+                title=ns.title,
+                spec_impact=ns.spec_impact,
+                supersedes=ns.supersedes,
+                tags=ns.tag,
+                force=ns.force,
+                dry_run=dry_run,
+            )
+        elif command == "sync":
+            data = run_sync(repo, check=ns.check, dry_run=dry_run)
+        elif command == "search":
+            data = run_search(
+                repo,
+                query=ns.query,
+                status=ns.status,
+                tag=ns.tag,
+                symptom=ns.symptom,
+                parent=ns.parent,
+            )
+        elif command == "update":
+            data = run_update(
+                repo,
+                check=ns.check,
+                version=ns.target_version,
+                force=ns.force,
+                dry_run=dry_run,
+            )
+        else:
+            raise IpdError("INVALID_ARGS", f"Unknown command '{command}'", EXIT_CONFLICT)
     except IpdError as exc:
         emit_output(error_envelope(command, exc.code, exc.message), as_json=as_json)
         return exc.exit_code

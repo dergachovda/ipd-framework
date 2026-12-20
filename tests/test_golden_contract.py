@@ -62,6 +62,11 @@ def test_golden_contract(fixture_path: Path, tmp_path: Path) -> None:
     base_cmd = _resolve_ipd_cmd()
 
     for idx, step in enumerate(spec["steps"]):
+        for rel, content in step.get("write_files", {}).items():
+            target = tmp_path / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8")
+
         args = step["args"]
         proc = subprocess.run(
             [*base_cmd, *args],
@@ -91,6 +96,10 @@ def test_golden_contract(fixture_path: Path, tmp_path: Path) -> None:
         for rel, needle in step.get("expect_file_contains", {}).items():
             content = (tmp_path / rel).read_text(encoding="utf-8")
             assert needle in content, f"step {idx}: expected {needle!r} in '{rel}'"
+
+        for rel, needle in step.get("expect_file_not_contains", {}).items():
+            content = (tmp_path / rel).read_text(encoding="utf-8")
+            assert needle not in content, f"step {idx}: unexpected {needle!r} in '{rel}'"
 
         for rel, expected_json in step.get("expect_json_files", {}).items():
             actual_json = json.loads((tmp_path / rel).read_text(encoding="utf-8"))

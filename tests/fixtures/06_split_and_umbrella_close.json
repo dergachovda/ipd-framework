@@ -1,0 +1,79 @@
+{
+  "description": "ipd split allocates flat NNNN children and ipd close enforces OPEN_CHILDREN guardrail unless --force or all children terminal",
+  "setup": {
+    "git": true
+  },
+  "steps": [
+    {
+      "args": ["init", "--json"],
+      "expect_exit": 0
+    },
+    {
+      "args": ["next-id", "big-epic", "--title", "Big epic", "--json"],
+      "expect_exit": 0
+    },
+    {
+      "args": [
+        "split",
+        "0001",
+        "--child", "part-one:Part One",
+        "--child", "part-two:Part Two",
+        "--kind", "plan",
+        "--json"
+      ],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "split",
+        "data": {
+          "parent": "0001",
+          "next_id": "0004",
+          "children": [
+            {"id": "0002", "slug": "part-one", "parent": "0001"},
+            {"id": "0003", "slug": "part-two", "parent": "0001"}
+          ]
+        }
+      },
+      "expect_files_exist": [
+        ".ipd/ideas/0002-part-one.md",
+        ".ipd/plans/0002-part-one.md",
+        ".ipd/ideas/0003-part-two.md",
+        ".ipd/plans/0003-part-two.md"
+      ]
+    },
+    {
+      "args": ["close", "0001", "--title", "Close big epic", "--json"],
+      "expect_exit": 2,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": false,
+        "command": "close",
+        "error": {"code": "OPEN_CHILDREN"}
+      }
+    },
+    {
+      "args": ["close", "0002", "--title", "Part one ADR", "--json"],
+      "expect_exit": 0
+    },
+    {
+      "args": ["set-status", "0003", "dropped", "--reason", "Out of scope", "--json"],
+      "expect_exit": 0
+    },
+    {
+      "args": ["close", "0001", "--title", "Close big epic", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "close",
+        "data": {
+          "id": "0001",
+          "status": "implemented",
+          "adr_file": "docs/adr/0001-big-epic.md"
+        }
+      },
+      "expect_files_exist": ["docs/adr/0001-big-epic.md"]
+    }
+  ]
+}
