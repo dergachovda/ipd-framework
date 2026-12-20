@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ipd-framework"
-version = "2.0.1"
+version = "2.0.2"
 description = "Standalone IPD (Ideas -> Plans -> Decisions) CLI engine"
 readme = "README.md"
 requires-python = ">=3.11"
