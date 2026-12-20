@@ -129,6 +129,20 @@ for script in get-next-ipd-id.sh session-status.sh; do
 done
 
 # ---------------------------------------------------------------------------
+# .version file (for upgrade detection)
+# ---------------------------------------------------------------------------
+if [[ ! -f "$IPD/.version" ]]; then
+  if [[ -f "$HOME/.ipd-framework/VERSION" ]]; then
+    cp "$HOME/.ipd-framework/VERSION" "$IPD/.version"
+  else
+    printf '0.0.0\n' > "$IPD/.version"
+  fi
+  echo "[init-ipd] Created .ipd/.version"
+else
+  echo "[init-ipd] Skipped .ipd/.version (already exists)"
+fi
+
+# ---------------------------------------------------------------------------
 # .git/info/exclude
 # ---------------------------------------------------------------------------
 if ! grep -qE '^[[:space:]]*\.ipd/?[[:space:]]*$' "$GIT_EXCLUDE" 2>/dev/null; then

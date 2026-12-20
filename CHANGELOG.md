@@ -5,13 +5,24 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-09-15
+
+### Added
+- `src/skills/ipd-upgrade/` — new `ipd-upgrade` skill. Checks GitHub for a newer ipd-framework release and upgrades globally installed skills, scripts, and templates (`~/.copilot/skills/`, `~/.claude/skills/`, `~/.ipd-framework/scripts/`, `~/.ipd-framework/templates/`). Compares installed `VERSION` against latest release; fails gracefully offline.
+- `src/skills/ipd-upgrade-repo/` — new `ipd-upgrade-repo` skill. Upgrades scaffolded `.ipd/` (or `ipd/`) files in a repository to match the latest framework version. Updates `AGENTS.md`, `scripts/`, and templates while preserving user work items (`.ipd/log.md`, `.ipd/ideas/NNNN-*.md`, etc.). Creates backups of any locally-modified framework files.
+- `src/scripts/check-latest-github-version.sh` — shared helper script that fetches the latest ipd-framework version from GitHub Releases API or the `VERSION` file on `main` branch. Used by both upgrade skills.
+- `install.sh`, `install.ps1` — now install `ipd-upgrade` and `ipd-upgrade-repo` skills to `~/.copilot/skills/` and `~/.claude/skills/`. Also copy `check-latest-github-version.sh` to `~/.ipd-framework/scripts/` and record the installed `VERSION` in `~/.ipd-framework/VERSION` for upgrade detection.
+- `.ipd/.version` tracking — when `init-ipd` scaffolds a new repo, it now writes the current framework version to `.ipd/.version` for efficient upgrade checks.
+
 ### Changed
-- `src/scripts/init-ipd.sh` — add `.ipd/` to the repository-local `.git/info/exclude` instead of modifying the tracked `.gitignore`.
+- Root `AGENTS.md` — updated **Available Skills** table to list `ipd-upgrade` and `ipd-upgrade-repo` alongside existing skills.
 
 ## [0.3.1] - 2026-08-05
 
 ### Changed
+- `src/scripts/init-ipd.sh` — add `.ipd/` to the repository-local `.git/info/exclude` instead of modifying the tracked `.gitignore`.
 - `src/skills/ipd/SKILL.md` — improved IPD skill detection to support both `.ipd/` and `ipd/` folder naming conventions. Detection now uses POSIX-compatible for-loop pattern and captures folder name for use throughout workflow. All step references now use `$ipd_dir` variable placeholder instead of hardcoded `.ipd/` paths. Removed unreliable `ls | grep` alternative method.
+
 
 ## [0.3.0] - 2026-07-27
 

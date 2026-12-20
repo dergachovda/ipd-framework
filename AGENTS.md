@@ -10,6 +10,8 @@
 |-------|-------------|--------|
 | `init-ipd` | Scaffold the `.ipd/` folder, scripts, and templates into a target repo. | [src/skills/init-ipd/SKILL.md](src/skills/init-ipd/SKILL.md) |
 | `ipd` | Runtime router: detects a gitignored `./.ipd/`, loads its `AGENTS.md`, and dispatches `/ipd <subcommand>`. | [src/skills/ipd/SKILL.md](src/skills/ipd/SKILL.md) |
+| `ipd-upgrade` | Check GitHub for a newer ipd-framework release and upgrade globally installed skills, scripts, and templates. | [src/skills/ipd-upgrade/SKILL.md](src/skills/ipd-upgrade/SKILL.md) |
+| `ipd-upgrade-repo` | Upgrade scaffolded `.ipd/` files in the current repository to the latest framework version. | [src/skills/ipd-upgrade-repo/SKILL.md](src/skills/ipd-upgrade-repo/SKILL.md) |
 
 ## Available Workflows
 
