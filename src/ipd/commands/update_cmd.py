@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 import urllib.error
 import urllib.request
@@ -13,6 +12,7 @@ from typing import Any
 
 from ipd import __version__
 from ipd.errors import EXIT_CONFLICT, EXIT_IO, EXIT_NETWORK, IpdError
+from ipd.harnesses import load_harnesses_config, refresh_harness_link
 from ipd.paths import to_posix
 
 DEFAULT_RELEASES_BASE = "https://api.github.com/repos/dergachovda/ipd-framework/releases"
@@ -46,51 +46,6 @@ def _fetch_release_info(version: str | None) -> dict[str, Any]:
     return payload
 
 
-def _refresh_harness_link(source: Path, target: Path) -> str:
-    """Atomically symlink target -> source, falling back to copy on Windows/WSL."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp_link = target.parent / f".{target.name}.tmp-{os.getpid()}"
-    try:
-        if tmp_link.exists() or tmp_link.is_symlink():
-            if tmp_link.is_dir() and not tmp_link.is_symlink():
-                shutil.rmtree(tmp_link)
-            else:
-                tmp_link.unlink()
-        os.symlink(source, tmp_link, target_is_directory=source.is_dir())
-        if target.exists() and target.is_dir() and not target.is_symlink():
-            shutil.rmtree(target)
-        os.replace(tmp_link, target)
-        return "symlink"
-    except OSError:
-        if tmp_link.exists() or tmp_link.is_symlink():
-            tmp_link.unlink(missing_ok=True)
-        if target.is_symlink() or target.is_file():
-            target.unlink(missing_ok=True)
-        elif target.is_dir():
-            shutil.rmtree(target)
-        if source.is_dir():
-            shutil.copytree(source, target)
-        else:
-            shutil.copy2(source, target)
-        return "copy"
-
-
-def _load_harnesses_config() -> tuple[Path, list[dict[str, Any]]]:
-    override = os.environ.get("IPD_HARNESSES_CONFIG", "").strip()
-    cfg_path = Path(override) if override else (Path.home() / ".config" / "ipd" / "harnesses.json")
-    if not cfg_path.exists():
-        return cfg_path, []
-    try:
-        raw = json.loads(cfg_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise IpdError("INVALID_CONFIG", f"Failed to parse {to_posix(cfg_path)}: {exc}", EXIT_IO) from exc
-
-    entries = raw.get("harnesses", []) if isinstance(raw, dict) else raw
-    if not isinstance(entries, list):
-        raise IpdError("INVALID_CONFIG", f"Invalid harnesses format in {to_posix(cfg_path)}", EXIT_IO)
-    return cfg_path, [e for e in entries if isinstance(e, dict)]
-
-
 def run_update(
     repo: Path,
     *,
@@ -102,7 +57,7 @@ def run_update(
     """Check GitHub Releases, verify clean git status if local clone, and refresh harness links."""
     release = _fetch_release_info(version)
     latest_tag = str(release["tag_name"])
-    harnesses_path, harnesses = _load_harnesses_config()
+    harnesses_path, harnesses = load_harnesses_config()
 
     if check or dry_run:
         return {
@@ -141,7 +96,7 @@ def run_update(
         dst = Path(str(dst_raw)).expanduser()
         if not src.exists():
             raise IpdError("FS_ERROR", f"Harness source missing for {name}: {to_posix(src)}", EXIT_IO)
-        method = _refresh_harness_link(src, dst)
+        method = refresh_harness_link(src, dst)
         refreshed.append({"name": name, "target": to_posix(dst), "method": method})
 
     return {

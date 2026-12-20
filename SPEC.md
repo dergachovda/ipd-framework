@@ -28,7 +28,7 @@
 
 ### User-Level Configuration
 
-- `~/.config/ipd/harnesses.json` — registry of connected agent harnesses (Antigravity, Claude Code, Copilot) whose single thin `ipd` skill link is refreshed by `ipd update`.
+- `~/.ipd/harnesses.json` — registry of connected agent harnesses (Antigravity, Claude Code, Copilot) whose single thin `ipd` skill link is refreshed by `ipd update`.
 
 ---
 
@@ -154,7 +154,7 @@ Canonical subcommands only (plus `-v`/`--version` and `-h`/`--help`).
 12. **`ipd search [--query "<text>"] [--status <state>] [--tag <t>] [--symptom <s>] [--parent <NNNN>]`**
     - Searches `index.json` / ADRs / work items by text, status, tag, symptom, or parent ID.
 13. **`ipd update [--check] [--version <tag>] [--force]`**
-    - Checks GitHub Releases API (`releases/latest`), verifies clean `git status` if updating a local clone, updates the binary/package, and atomically refreshes the single thin `ipd` skill link (`ln -sfn`, copy fallback on Windows/WSL) for harnesses in `~/.config/ipd/harnesses.json`.
+    - Checks GitHub Releases API (`releases/latest`), verifies clean `git status` if updating a local clone, updates the binary/package, and atomically refreshes the single thin `ipd` skill link (`ln -sfn`, copy fallback on Windows/WSL) for harnesses in `~/.ipd/harnesses.json`.
 
 ### Data & Execution Conventions
 
