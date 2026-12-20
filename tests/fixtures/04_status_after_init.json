@@ -17,7 +17,7 @@
         "command": "status",
         "data": {
           "next_id": "0001",
-          "storage_mode": "committed",
+          "storage_mode": "local",
           "adr_dir": "docs/adr",
           "in_progress": [],
           "open_items": [],

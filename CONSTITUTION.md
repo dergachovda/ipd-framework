@@ -34,7 +34,7 @@ This document defines the core concept, non-negotiable architectural principles,
 |---|---|---|---|
 | **System Truth (SDD)** | `AGENTS.md`, `SPEC.md` | Target repo | Committed |
 | **Decision History** | Final ADRs (`docs/adr/`) | Target repo | Committed |
-| **Tracker & Work Items** | Ideas, Plans, `log.md`, `index.json`, `nextid`, `config.json` | Target repo (`.ipd/`) | Committed by default (or `.git/info/exclude` via `--local`) |
+| **Tracker & Work Items** | Ideas, Plans, `log.md`, `index.json`, `nextid`, `config.json` | Target repo (`.ipd/`) | Git-excluded by default (`.git/info/exclude`), or committed via `--committed` |
 | **Ephemeral State** | `nextid.lock` | Target repo (`.ipd/`) | `.gitignore`d |
 | **Execution Engine** | `ipd` CLI | User-level / `ipd-framework` | Not in target repo |
 | **Harness Adapter** | Single thin `ipd` skill | User-level per harness (Antigravity, Claude Code, Copilot) | Not in target repo |
@@ -43,7 +43,7 @@ This document defines the core concept, non-negotiable architectural principles,
 
 - **Human / Owner:** Architectural sign-off, repository-level Git policy, and release decisions.
 - **LLM Agent:** Scoping ideas and plans (including Verification / Acceptance Criteria), proposing decomposition into cohesive child items, writing implementation code, authoring ADR rationale and learnings, and updating `SPEC.md` when `spec_impact` is `minor` or `breaking`.
-- **`ipd` CLI:** Transient locking (`nextid.lock`), atomic single/batch ID allocation, frontmatter metadata management, stub creation, lifecycle transitions, decomposition (`ipd split`), parent-closure guardrails, `index.json`/`log.md` generation & sync, search, self-update, and harness link management. Never stages or commits files in target repositories.
+- **`ipd` CLI:** Transient locking (`nextid.lock`), atomic single/batch ID allocation, frontmatter metadata management, stub creation, lifecycle transitions, decomposition (`ipd split`), parent-closure guardrails, `index.json`/`log.md` generation & sync, health diagnostics (`ipd doctor`), version checks (`ipd version`), search, self-update, and harness link management. Never stages or commits files in target repositories.
 
 ---
 

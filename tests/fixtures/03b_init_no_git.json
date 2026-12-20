@@ -3,7 +3,7 @@
   "setup": {},
   "steps": [
     {
-      "args": ["init", "--no-git", "--with-spec", "--json"],
+      "args": ["init", "--no-git", "--spec", "--json"],
       "expect_exit": 0,
       "expect_json": {
         "schema_version": 1,
@@ -11,7 +11,7 @@
         "command": "init",
         "data": {
           "dry_run": false,
-          "storage_mode": "committed",
+          "storage_mode": "local",
           "adr_dir": "docs/adr"
         },
         "error": null

@@ -7,7 +7,9 @@ from pathlib import Path
 from typing import Any
 
 from ipd import SCHEMA_VERSION
+from ipd.commands.doctor_cmd import inspect_repo_health
 from ipd.config import IpdConfig, load_config, normalize_adr_dir, save_config
+from ipd.errors import EXIT_CONFLICT, IpdError
 from ipd.paths import to_posix, utc_now_iso
 
 _EMPTY_LOG = (
@@ -17,19 +19,27 @@ _EMPTY_LOG = (
     "|---|---|---|---|---|\n"
 )
 
+_AGENTS_STUB = (
+    "# AGENTS.md\n\n"
+    "Repository guidance and conventions for AI coding agents.\n"
+)
+
 _SPEC_STUB = (
     "# SPEC.md\n\n"
     "<!-- System Truth: describe current verified behavior of this repository. -->\n"
 )
 
+_README_STUB = (
+    "# Project\n\n"
+    "Project overview and getting started.\n"
+)
+
 
 def _ensure_line_in_file(path: Path, line: str, *, dry_run: bool) -> bool:
     """Ensure line exists in path; return True if file was/would be created or modified."""
-    existing_lines: list[str] = []
     if path.exists():
         content = path.read_text(encoding="utf-8")
-        existing_lines = content.splitlines()
-        if any(entry.strip() == line for entry in existing_lines):
+        if any(entry.strip() == line for entry in content.splitlines()):
             return False
         if not dry_run:
             prefix = content if (not content or content.endswith("\n")) else content + "\n"
@@ -42,18 +52,32 @@ def _ensure_line_in_file(path: Path, line: str, *, dry_run: bool) -> bool:
     return True
 
 
+def _add_unique(items: list[str], value: str) -> None:
+    if value not in items:
+        items.append(value)
+
+
 def run_init(
     repo: Path,
     *,
     adr_dir: str = "docs/adr",
-    with_spec: bool = False,
+    committed: bool = False,
     local: bool = False,
     no_git: bool = False,
+    agents: bool = False,
+    spec: bool = False,
+    with_spec: bool = False,
+    readme: bool = False,
+    docs: bool = False,
+    adr: bool = False,
     dry_run: bool = False,
 ) -> dict[str, Any]:
     """Idempotently initialize .ipd/ in repo without clobbering existing project truth."""
+    if committed and local:
+        raise IpdError("INVALID_ARGS", "Cannot combine --local and --committed", EXIT_CONFLICT)
+
     normalized_adr_dir = normalize_adr_dir(adr_dir)
-    storage_mode = "local" if local else "committed"
+    storage_mode = "committed" if committed else "local"
 
     created: list[str] = []
     updated: list[str] = []
@@ -61,11 +85,12 @@ def run_init(
 
     ipd_dir = repo / ".ipd"
     cfg_path = ipd_dir / "config.json"
-    if cfg_path.exists():
+    already_initialized = cfg_path.exists()
+    if already_initialized:
         existing_cfg = load_config(repo)
         normalized_adr_dir = existing_cfg.adr_dir
         storage_mode = existing_cfg.storage_mode
-        preserved.append(to_posix(cfg_path, repo))
+        _add_unique(preserved, to_posix(cfg_path, repo))
     else:
         created.append(to_posix(cfg_path, repo))
         if not dry_run:
@@ -78,7 +103,7 @@ def run_init(
                 ),
             )
 
-    for rel_dir in (".ipd/ideas", ".ipd/plans", normalized_adr_dir):
+    for rel_dir in (".ipd/ideas", ".ipd/plans"):
         target_dir = repo / rel_dir
         if not target_dir.exists():
             created.append(rel_dir)
@@ -87,7 +112,7 @@ def run_init(
 
     nextid_path = ipd_dir / "nextid"
     if nextid_path.exists():
-        preserved.append(to_posix(nextid_path, repo))
+        _add_unique(preserved, to_posix(nextid_path, repo))
     else:
         created.append(to_posix(nextid_path, repo))
         if not dry_run:
@@ -96,7 +121,7 @@ def run_init(
 
     index_path = ipd_dir / "index.json"
     if index_path.exists():
-        preserved.append(to_posix(index_path, repo))
+        _add_unique(preserved, to_posix(index_path, repo))
     else:
         created.append(to_posix(index_path, repo))
         if not dry_run:
@@ -111,24 +136,43 @@ def run_init(
 
     log_path = ipd_dir / "log.md"
     if log_path.exists():
-        preserved.append(to_posix(log_path, repo))
+        _add_unique(preserved, to_posix(log_path, repo))
     else:
         created.append(to_posix(log_path, repo))
         if not dry_run:
             log_path.parent.mkdir(parents=True, exist_ok=True)
             log_path.write_text(_EMPTY_LOG, encoding="utf-8")
 
-    agents_path = repo / "AGENTS.md"
-    if agents_path.exists():
-        preserved.append("AGENTS.md")
+    want_spec = spec or with_spec
+    for rel_path, stub_content, requested in (
+        ("AGENTS.md", _AGENTS_STUB, agents),
+        ("SPEC.md", _SPEC_STUB, want_spec),
+        ("README.md", _README_STUB, readme),
+    ):
+        target_path = repo / rel_path
+        if target_path.exists():
+            _add_unique(preserved, rel_path)
+        elif requested:
+            created.append(rel_path)
+            if not dry_run:
+                target_path.write_text(stub_content, encoding="utf-8")
 
-    spec_path = repo / "SPEC.md"
-    if spec_path.exists():
-        preserved.append("SPEC.md")
-    elif with_spec:
-        created.append("SPEC.md")
+    if docs:
+        docs_dir = repo / "docs"
+        if docs_dir.exists():
+            _add_unique(preserved, "docs")
+        else:
+            created.append("docs")
+            if not dry_run:
+                docs_dir.mkdir(parents=True, exist_ok=True)
+
+    adr_path = repo / normalized_adr_dir
+    if adr_path.exists():
+        _add_unique(preserved, normalized_adr_dir)
+    elif adr:
+        created.append(normalized_adr_dir)
         if not dry_run:
-            spec_path.write_text(_SPEC_STUB, encoding="utf-8")
+            adr_path.mkdir(parents=True, exist_ok=True)
 
     git_dir = repo / ".git"
     if not no_git and git_dir.exists():
@@ -143,21 +187,37 @@ def run_init(
             if _ensure_line_in_file(gitignore_path, ".ipd/nextid.lock", dry_run=dry_run):
                 (updated if existed else created).append(".gitignore")
 
+    missing_recommended = [
+        rel
+        for rel in ("AGENTS.md", "SPEC.md", "README.md", normalized_adr_dir)
+        if not (repo / rel).exists() and rel not in created
+    ]
+
+    issues: list[dict[str, str]] = []
+    if not dry_run or already_initialized:
+        issues = inspect_repo_health(repo)["issues"]
+
     if dry_run:
         return {
             "dry_run": True,
+            "already_initialized": already_initialized,
             "storage_mode": storage_mode,
             "adr_dir": normalized_adr_dir,
             "would_create": created,
             "would_update": updated,
             "preserved": preserved,
+            "missing_recommended": missing_recommended,
+            "issues": issues,
         }
 
     return {
         "dry_run": False,
+        "already_initialized": already_initialized,
         "storage_mode": storage_mode,
         "adr_dir": normalized_adr_dir,
         "created": created,
         "updated": updated,
         "preserved": preserved,
+        "missing_recommended": missing_recommended,
+        "issues": issues,
     }

@@ -8,7 +8,9 @@ from pathlib import Path
 
 import pytest
 
+from ipd.cli import main
 from ipd.commands.close_cmd import run_close
+from ipd.commands.doctor_cmd import run_doctor
 from ipd.commands.init_cmd import run_init
 from ipd.commands.next_id_cmd import run_next_id
 from ipd.commands.plan_cmd import run_plan
@@ -16,7 +18,8 @@ from ipd.commands.set_status_cmd import run_set_status
 from ipd.commands.split_cmd import run_split
 from ipd.commands.sync_cmd import run_sync
 from ipd.commands.update_cmd import run_update
-from ipd.errors import EXIT_CONFLICT, EXIT_NETWORK, IpdError
+from ipd.commands.version_cmd import run_version
+from ipd.errors import EXIT_CONFLICT, EXIT_NETWORK, EXIT_OK, IpdError
 from ipd.frontmatter import dump_frontmatter, parse_frontmatter
 from ipd.store import read_next_id
 
@@ -145,3 +148,83 @@ def test_update_network_error_and_harness_refresh(tmp_path: Path, monkeypatch: p
     assert res["update_available"] is True
     assert len(res["refreshed_harnesses"]) == 1
     assert (dst_skill / "SKILL.md").exists()
+
+
+def test_doctor_diagnostics_cover_uninitialized_invalid_and_stale(tmp_path: Path) -> None:
+    uninit = run_doctor(tmp_path)
+    assert uninit["healthy"] is False
+    assert uninit["ipd_ok"] is False
+    assert uninit["project_ok"] is False
+
+    (tmp_path / ".git" / "info").mkdir(parents=True)
+    run_init(tmp_path, agents=True, spec=True, readme=True, adr=True)
+    healthy = run_doctor(tmp_path)
+    assert healthy["healthy"] is True
+    assert healthy["issues"] == []
+
+    # Invalid AGENTS.md (no heading), drifted log, stale lock, missing .git/info/exclude
+    (tmp_path / "AGENTS.md").write_text("no heading here\n", encoding="utf-8")
+    (tmp_path / "SPEC.md").write_text("", encoding="utf-8")
+    (tmp_path / ".ipd" / "log.md").write_text("# Drifted\n", encoding="utf-8")
+    (tmp_path / ".ipd" / "nextid.lock").write_text(
+        json.dumps({"pid": 999999, "created": "2020-01-01T00:00:00Z"}) + "\n",
+        encoding="utf-8",
+    )
+    (tmp_path / ".git" / "info" / "exclude").unlink()
+
+    broken = run_doctor(tmp_path)
+    assert broken["healthy"] is False
+    assert broken["ipd_ok"] is False
+    assert broken["project_ok"] is False
+    issue_names = {i["name"] for i in broken["issues"]}
+    assert {"ipd.index", "ipd.locks", "ipd.git_ignore", "project.agents", "project.spec"} <= issue_names
+
+
+def test_version_offline_and_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    offline = run_version(check=False)
+    assert offline["schema_version"] == 1
+    assert "version" in offline
+
+    def _fail_urlopen(*_args: object, **_kwargs: object) -> object:
+        raise urllib.error.URLError("offline")
+
+    monkeypatch.setattr("urllib.request.urlopen", _fail_urlopen)
+    with pytest.raises(IpdError) as exc_info:
+        run_version(check=True)
+    assert exc_info.value.exit_code == EXIT_NETWORK
+
+    class _FakeResp:
+        def __enter__(self) -> "_FakeResp":
+            return self
+
+        def __exit__(self, *_a: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return json.dumps({"tag_name": "v2.0.0"}).encode("utf-8")
+
+    monkeypatch.setattr("urllib.request.urlopen", lambda *_a, **_kw: _FakeResp())
+    checked = run_version(check=True)
+    assert checked["latest_version"] == "v2.0.0"
+    assert checked["update_available"] is True
+
+
+def test_init_docs_flag_conflict_and_cli_help_version(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    res = run_init(tmp_path, no_git=True, docs=True)
+    assert (tmp_path / "docs").is_dir()
+    assert not (tmp_path / "docs/adr").exists()
+    assert "docs" in res["created"]
+
+    with pytest.raises(IpdError) as exc_info:
+        run_init(tmp_path, local=True, committed=True)
+    assert exc_info.value.exit_code == EXIT_CONFLICT
+
+    with pytest.raises(SystemExit) as ver_exit:
+        main(["-v"])
+    assert ver_exit.value.code == 0
+
+    assert main(["help"]) == EXIT_OK
+    out = capsys.readouterr().out
+    assert "doctor" in out and "version" in out
+
+    assert main(["help", "unknown"]) == EXIT_CONFLICT

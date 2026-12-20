@@ -19,7 +19,7 @@ class IpdConfig:
 
     schema_version: int = SCHEMA_VERSION
     adr_dir: str = "docs/adr"
-    storage_mode: str = "committed"
+    storage_mode: str = "local"
 
 
 def normalize_adr_dir(raw: str) -> str:
@@ -57,7 +57,7 @@ def load_config(repo: Path) -> IpdConfig:
             EXIT_IO,
         )
 
-    storage_mode = raw.get("storage_mode", "committed")
+    storage_mode = raw.get("storage_mode", "local")
     if storage_mode not in VALID_STORAGE_MODES:
         raise IpdError(
             "INVALID_CONFIG",
