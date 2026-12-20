@@ -15,7 +15,7 @@ from ipd import __version__
 from ipd.errors import EXIT_IO, EXIT_NETWORK, IpdError
 from ipd.harnesses import default_bin_dir, default_tool_dir, load_harnesses_config, register_and_install_harnesses
 from ipd.paths import to_posix
-from ipd.semver import is_newer_version, parse_version
+from ipd.semver import is_newer_version, normalize_version_str, parse_version
 
 DEFAULT_RELEASES_BASE = "https://api.github.com/repos/dergachovda/ipd-framework/releases"
 DEFAULT_REPO_GIT_URL = "https://github.com/dergachovda/ipd-framework.git"
@@ -177,6 +177,7 @@ def run_update(
     _ = repo
     release = _fetch_release_info(version, include_prerelease=pre)
     latest_tag = str(release["tag_name"])
+    latest_version = normalize_version_str(latest_tag)
     prerelease = bool(release.get("prerelease", False))
     update_available = is_newer_version(latest_tag, __version__)
     install_target = _resolve_install_target(release)
@@ -188,7 +189,7 @@ def run_update(
             "check": check,
             "pre": pre,
             "current_version": __version__,
-            "latest_version": latest_tag,
+            "latest_version": latest_version,
             "prerelease": prerelease,
             "update_available": update_available,
             "install_target": install_target,
@@ -207,7 +208,7 @@ def run_update(
         "check": False,
         "pre": pre,
         "current_version": __version__,
-        "latest_version": latest_tag,
+        "latest_version": latest_version,
         "prerelease": prerelease,
         "update_available": update_available,
         "upgraded": should_upgrade,

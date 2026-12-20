@@ -167,7 +167,7 @@ def test_update_network_error_semver_upgrade_and_harness_refresh(
         lambda *_a, **_kw: _FakeResp({"tag_name": "v0.3.1", "prerelease": False, "assets": []}),
     )
     older_res = run_update(tmp_path)
-    assert older_res["latest_version"] == "v0.3.1"
+    assert older_res["latest_version"] == "0.3.1"
     assert older_res["update_available"] is False
     assert older_res["upgraded"] is False
     assert older_res["install_target"] == "git+https://github.com/dergachovda/ipd-framework.git@v0.3.1"
@@ -194,7 +194,7 @@ def test_update_network_error_semver_upgrade_and_harness_refresh(
     monkeypatch.setattr("shutil.which", lambda _name: None)
 
     res = run_update(tmp_path)
-    assert res["latest_version"] == "v2.1.0"
+    assert res["latest_version"] == "2.1.0"
     assert res["update_available"] is True
     assert res["upgraded"] is True
     assert res["install_target"] == "https://example.test/ipd_framework-2.1.0-py3-none-any.whl"
@@ -303,7 +303,7 @@ def test_version_offline_and_check(monkeypatch: pytest.MonkeyPatch) -> None:
     # Older release v0.3.1 or pre-release v2.0-rc1 vs 2.0.0 must be False
     monkeypatch.setattr("urllib.request.urlopen", lambda *_a, **_kw: _FakeResp({"tag_name": "v0.3.1"}))
     older = run_version(check=True)
-    assert older["latest_version"] == "v0.3.1"
+    assert older["latest_version"] == "0.3.1"
     assert older["update_available"] is False
 
     monkeypatch.setattr("urllib.request.urlopen", lambda *_a, **_kw: _FakeResp({"tag_name": "v2.0-rc1"}))
@@ -322,7 +322,7 @@ def test_version_offline_and_check(monkeypatch: pytest.MonkeyPatch) -> None:
         ),
     )
     checked_pre = run_version(check=True, pre=True)
-    assert checked_pre["latest_version"] == "v2.1.0-rc1"
+    assert checked_pre["latest_version"] == "2.1.0-rc1"
     assert checked_pre["prerelease"] is True
     assert checked_pre["update_available"] is True
 
