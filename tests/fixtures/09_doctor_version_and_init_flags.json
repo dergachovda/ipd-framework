@@ -1,0 +1,101 @@
+{
+  "description": "ipd init selective flags, doctor diagnostics, version, and help subcommands",
+  "setup": {
+    "git": true
+  },
+  "steps": [
+    {
+      "args": ["init", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "init",
+        "data": {
+          "already_initialized": false,
+          "storage_mode": "local",
+          "missing_recommended": ["AGENTS.md", "SPEC.md", "README.md", "docs/adr"]
+        },
+        "error": null
+      },
+      "expect_files_absent": ["AGENTS.md", "SPEC.md", "README.md", "docs/adr"]
+    },
+    {
+      "args": ["doctor", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "doctor",
+        "data": {
+          "healthy": false,
+          "ipd_ok": true,
+          "project_ok": false
+        },
+        "error": null
+      }
+    },
+    {
+      "args": ["init", "--agents", "--spec", "--readme", "--adr", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "init",
+        "data": {
+          "already_initialized": true,
+          "missing_recommended": []
+        },
+        "error": null
+      },
+      "expect_files_exist": ["AGENTS.md", "SPEC.md", "README.md", "docs/adr", "docs/adr/index.md"],
+      "expect_file_contains": {
+        "AGENTS.md": "docs/adr/index.md",
+        "SPEC.md": "# SPEC.md",
+        "docs/adr/index.md": "# Architecture Decision Records"
+      }
+    },
+    {
+      "args": ["doctor", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "doctor",
+        "data": {
+          "healthy": true,
+          "ipd_ok": true,
+          "project_ok": true,
+          "issues": []
+        },
+        "error": null
+      }
+    },
+    {
+      "args": ["version", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "version",
+        "data": {
+          "schema_version": 1
+        },
+        "error": null
+      }
+    },
+    {
+      "args": ["help", "init", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "help",
+        "data": {
+          "command": "init"
+        },
+        "error": null
+      }
+    }
+  ]
+}

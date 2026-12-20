@@ -1,0 +1,75 @@
+{
+  "description": "ipd init defaults to local mode, preserves AGENTS.md/SPEC.md, creates requested --adr, and is idempotent",
+  "setup": {
+    "git": true,
+    "files": {
+      "AGENTS.md": "# Existing Agents\n",
+      "SPEC.md": "# Existing Spec\n"
+    }
+  },
+  "steps": [
+    {
+      "args": ["init", "--spec", "--adr", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "init",
+        "data": {
+          "dry_run": false,
+          "already_initialized": false,
+          "storage_mode": "local",
+          "adr_dir": "docs/adr",
+          "preserved": ["AGENTS.md", "SPEC.md"],
+          "missing_recommended": ["README.md"]
+        },
+        "error": null
+      },
+      "expect_files_exist": [
+        ".ipd/config.json",
+        ".ipd/nextid",
+        ".ipd/index.json",
+        ".ipd/log.md",
+        ".ipd/00_raws",
+        ".ipd/10_ideas",
+        ".ipd/20_plans",
+        ".ipd/30_decisions",
+        ".ipd/30_decisions/index.md",
+        ".ipd/40_docs",
+        "docs/adr",
+        ".git/info/exclude"
+      ],
+      "expect_files_absent": [
+        ".gitignore"
+      ],
+      "expect_file_contains": {
+        ".git/info/exclude": ".ipd/",
+        "AGENTS.md": "# Existing Agents",
+        "SPEC.md": "# Existing Spec"
+      },
+      "expect_json_files": {
+        ".ipd/config.json": {
+          "schema_version": 1,
+          "adr_dir": "docs/adr",
+          "storage_mode": "local",
+          "layout": "staged"
+        }
+      }
+    },
+    {
+      "args": ["init", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "init",
+        "data": {
+          "already_initialized": true,
+          "created": [],
+          "updated": []
+        },
+        "error": null
+      }
+    }
+  ]
+}

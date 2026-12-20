@@ -1,0 +1,18 @@
+{
+  "description": "Invalid subcommand with --json returns exit code 2 and error envelope",
+  "setup": {},
+  "steps": [
+    {
+      "args": ["--json", "unknown-cmd"],
+      "expect_exit": 2,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": false,
+        "data": null,
+        "error": {
+          "code": "INVALID_ARGS"
+        }
+      }
+    }
+  ]
+}

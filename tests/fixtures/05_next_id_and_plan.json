@@ -1,0 +1,67 @@
+{
+  "description": "next-id + plan --start creates idea and plan with Verification section and updates status",
+  "setup": {
+    "git": true
+  },
+  "steps": [
+    {
+      "args": ["init", "--json"],
+      "expect_exit": 0
+    },
+    {
+      "args": ["next-id", "auth-flow", "--title", "Add auth flow", "--tag", "security", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "next-id",
+        "data": {
+          "id": "0001",
+          "next_id": "0002",
+          "slug": "auth-flow",
+          "idea_file": ".ipd/10_ideas/0001-auth-flow.md"
+        }
+      },
+      "expect_files_exist": [".ipd/10_ideas/0001-auth-flow.md"]
+    },
+    {
+      "args": ["plan", "0001", "--start", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "plan",
+        "data": {
+          "id": "0001",
+          "status": "in_progress",
+          "plan_file": ".ipd/20_plans/0001-auth-flow.md"
+        }
+      },
+      "expect_file_contains": {
+        ".ipd/20_plans/0001-auth-flow.md": "## Verification / Acceptance Criteria"
+      },
+      "expect_file_not_contains": {
+        ".ipd/20_plans/0001-auth-flow.md": "## Commit message"
+      }
+    },
+    {
+      "args": ["status", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "status",
+        "data": {
+          "next_id": "0002",
+          "in_progress": [
+            {
+              "id": "0001",
+              "status": "in_progress",
+              "title": "Add auth flow"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

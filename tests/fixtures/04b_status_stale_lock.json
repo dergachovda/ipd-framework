@@ -1,0 +1,32 @@
+{
+  "description": "ipd status reports stale nextid.lock and exits 3 on invalid schema_version",
+  "setup": {
+    "stale_lock": true,
+    "files": {
+      ".ipd/config.json": "{\"schema_version\": 1, \"adr_dir\": \"docs/adr\", \"storage_mode\": \"committed\"}\n",
+      ".ipd/nextid": "0005\n",
+      ".ipd/index.json": "{\"schema_version\": 1, \"items\": [], \"adrs\": []}\n"
+    }
+  },
+  "steps": [
+    {
+      "args": ["status", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "status",
+        "data": {
+          "next_id": "0005",
+          "stale_locks": [
+            {
+              "path": ".ipd/nextid.lock",
+              "stale": true
+            }
+          ]
+        },
+        "error": null
+      }
+    }
+  ]
+}

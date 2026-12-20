@@ -1,56 +1,176 @@
-# install.ps1 — deploy the ipd-framework Copilot CLI skills to ~/.copilot/skills/
+﻿# install.ps1 — install the standalone ipd CLI into ~/.ipd/bin & ~/.ipd/tool and materialize ~/.ipd/skills/ipd
+[CmdletBinding()]
+param(
+    [switch]$Local,
+    [switch]$Pre,
+    [string]$Version = "",
+    [string]$Harnesses = "",
+    [switch]$KeepLegacy,
+    [switch]$DryRun,
+    [switch]$Help
+)
+
 $ErrorActionPreference = "Stop"
 
-$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+if ($Help) {
+    Write-Host @"
+Usage: install.ps1 [OPTIONS]
 
-# init-ipd skill — scaffolds .ipd/ into a repo (one-shot setup)
-$initDest = "$env:USERPROFILE\.copilot\skills\init-ipd"
-New-Item -ItemType Directory -Force $initDest | Out-Null
-Copy-Item "$scriptDir\src\skills\init-ipd\SKILL.md" "$initDest\SKILL.md" -Force
-Copy-Item "$scriptDir\src\skills\init-ipd\init-ipd.sh" "$initDest\init-ipd.sh" -Force
+Install the standalone ipd CLI into ~/.ipd/bin (~/.ipd/tool venv), add it to PATH,
+and materialize ~/.ipd/VERSION, ~/.ipd/skills/ipd, and ~/.ipd/harnesses.json.
 
-# ipd skill — runtime router; surfaces gitignored ./.ipd/ to agents
-$ipdDest = "$env:USERPROFILE\.copilot\skills\ipd"
-New-Item -ItemType Directory -Force $ipdDest | Out-Null
-Copy-Item "$scriptDir\src\skills\ipd\SKILL.md" "$ipdDest\SKILL.md" -Force
+Options:
+  -Local               Build and install from the local repository checkout
+  -Version <tag>       Install a specific GitHub release tag (e.g. v2.0.0)
+  -Pre                 Include pre-release versions (e.g. v2.0-rc1)
+  -Harnesses <list>    Comma-separated subset (copilot,claude,antigravity)
+  -KeepLegacy          Do not remove legacy v1 skill directories
+  -DryRun              Preview harness registration without mutating disk
+  -Help                Show this help message
+"@
+    exit 0
+}
 
-# ipd-upgrade skill — upgrade globally installed skills and scripts
-$upgradeDest = "$env:USERPROFILE\.copilot\skills\ipd-upgrade"
-New-Item -ItemType Directory -Force $upgradeDest | Out-Null
-Copy-Item "$scriptDir\src\skills\ipd-upgrade\SKILL.md" "$upgradeDest\SKILL.md" -Force
-Copy-Item "$scriptDir\src\skills\ipd-upgrade\ipd-upgrade.sh" "$upgradeDest\ipd-upgrade.sh" -Force
+$RepoOwner = "dergachovda"
+$RepoName = "ipd-framework"
+$ReleasesApi = "https://api.github.com/repos/$RepoOwner/$RepoName/releases"
+$RepoGitUrl = "https://github.com/$RepoOwner/$RepoName.git"
 
-# ipd-upgrade-repo skill — upgrade scaffolded .ipd/ files in a repo
-$upgradeRepoDest = "$env:USERPROFILE\.copilot\skills\ipd-upgrade-repo"
-New-Item -ItemType Directory -Force $upgradeRepoDest | Out-Null
-Copy-Item "$scriptDir\src\skills\ipd-upgrade-repo\SKILL.md" "$upgradeRepoDest\SKILL.md" -Force
-Copy-Item "$scriptDir\src\skills\ipd-upgrade-repo\ipd-upgrade-repo.sh" "$upgradeRepoDest\ipd-upgrade-repo.sh" -Force
+$IpdHome = Join-Path $HOME ".ipd"
+$IpdToolDir = Join-Path $IpdHome "tool"
+$IpdBinDir = Join-Path $IpdHome "bin"
 
-$scriptsDest = "$env:USERPROFILE\.ipd-framework\scripts"
-New-Item -ItemType Directory -Force $scriptsDest | Out-Null
-Copy-Item "$scriptDir\src\scripts\init-ipd.sh" "$scriptsDest\init-ipd.sh" -Force
-Copy-Item "$scriptDir\src\scripts\get-next-ipd-id.sh" "$scriptsDest\get-next-ipd-id.sh" -Force
-Copy-Item "$scriptDir\src\scripts\session-status.sh" "$scriptsDest\session-status.sh" -Force
-Copy-Item "$scriptDir\src\scripts\check-latest-github-version.sh" "$scriptsDest\check-latest-github-version.sh" -Force
+if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
+    Write-Error "Error: 'uv' is required to install ipd-framework v2. See https://docs.astral.sh/uv/"
+    exit 1
+}
 
-$templatesDest = "$env:USERPROFILE\.ipd-framework\templates"
-New-Item -ItemType Directory -Force $templatesDest | Out-Null
-Copy-Item "$scriptDir\src\templates\*" $templatesDest -Force
+# Remove any prior default-location uv tool install so it cannot shadow ~/.ipd/bin/ipd
+& uv tool uninstall ipd-framework 2>$null | Out-Null
+$global:LASTEXITCODE = 0
 
-# Record the installed version
-$versionFile = "$env:USERPROFILE\.ipd-framework\VERSION"
-Copy-Item "$scriptDir\VERSION" $versionFile -Force
+New-Item -ItemType Directory -Path $IpdHome, $IpdToolDir, $IpdBinDir -Force | Out-Null
+$prevToolDir = $env:UV_TOOL_DIR
+$prevBinDir = $env:UV_TOOL_BIN_DIR
+$env:UV_TOOL_DIR = $IpdToolDir
+$env:UV_TOOL_BIN_DIR = $IpdBinDir
 
-Write-Host ""
-Write-Host "✅ ipd-framework skills installed."
-Write-Host "   Skills:    $initDest"
-Write-Host "             $ipdDest"
-Write-Host "             $upgradeDest"
-Write-Host "             $upgradeRepoDest"
-Write-Host "   Scripts:   $scriptsDest"
-Write-Host "   Templates: $templatesDest"
-Write-Host "   Version:   $versionFile"
-Write-Host ""
-Write-Host "Open a repo and run: init-ipd   (one-time setup)"
-Write-Host "Then operate with:   /ipd <new|plan|work|done|status|help>"
-Write-Host "To upgrade in the future: ipd-upgrade (global skills) or ipd-upgrade-repo (repo files)"
+try {
+    if ($Local) {
+        $scriptPath = $MyInvocation.MyCommand.Path
+        $scriptDir = if ($scriptPath) { Split-Path -Parent $scriptPath } else { (Get-Location).Path }
+        if (-not (Test-Path (Join-Path $scriptDir "pyproject.toml"))) {
+            Write-Error "Error: -Local requires running install.ps1 from a local ipd-framework checkout."
+            exit 2
+        }
+
+        $tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("ipd-build-" + [System.Guid]::NewGuid().ToString("N"))
+        New-Item -ItemType Directory -Path $tmpDir | Out-Null
+        try {
+            & uv build --wheel --out-dir $tmpDir $scriptDir
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            $wheel = Get-ChildItem -Path $tmpDir -Filter "ipd_framework-*.whl" | Select-Object -First 1
+            if (-not $wheel) {
+                Write-Error "Error: Failed to locate built wheel in $tmpDir"
+                exit 1
+            }
+
+            & uv tool install --force $wheel.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
+        finally {
+            Remove-Item -Path $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+    else {
+        if ($Version) {
+            $tag = if ($Version.StartsWith("v")) { $Version } else { "v$Version" }
+            $apiUrl = "$ReleasesApi/tags/$tag"
+        }
+        elseif ($Pre) {
+            $apiUrl = "${ReleasesApi}?per_page=20"
+        }
+        else {
+            $apiUrl = "$ReleasesApi/latest"
+        }
+
+        $headers = @{
+            "Accept"     = "application/vnd.github+json"
+            "User-Agent" = "ipd-installer"
+        }
+        $response = Invoke-RestMethod -Uri $apiUrl -Headers $headers
+
+        if ($response -is [System.Array]) {
+            $candidates = @($response | Where-Object { -not $_.draft -and $_.tag_name })
+            if ($candidates.Count -eq 0) {
+                Write-Error "Error: No non-draft GitHub releases found at $apiUrl"
+                exit 1
+            }
+            $release = $candidates | Select-Object -First 1
+        }
+        else {
+            $release = $response
+        }
+
+        $wheelAsset = @($release.assets | Where-Object { $_.name -like "*.whl" -and $_.browser_download_url }) | Select-Object -First 1
+        $installSpec = if ($wheelAsset) {
+            $wheelAsset.browser_download_url
+        }
+        else {
+            "git+$RepoGitUrl@$($release.tag_name)"
+        }
+
+        & uv tool install --force $installSpec
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
+
+    $ipdCmd = Join-Path $IpdBinDir "ipd.exe"
+    if (-not (Test-Path $ipdCmd)) {
+        $ipdCmd = Join-Path $IpdBinDir "ipd"
+    }
+    if (-not (Test-Path $ipdCmd)) {
+        Write-Error "Error: 'ipd' was installed but could not be located in $IpdBinDir"
+        exit 1
+    }
+
+    $pathNeedsUpdate = $false
+    $ipdCommand = Get-Command ipd -ErrorAction SilentlyContinue
+    if (-not $ipdCommand -or ((Split-Path -Parent $ipdCommand.Source) -ne $IpdBinDir)) {
+        & uv tool update-shell | Out-Null
+        $pathNeedsUpdate = $true
+    }
+
+    $harnessArgs = @("harnesses")
+    if ($Harnesses) {
+        $harnessArgs += @("--harnesses", $Harnesses)
+    }
+    if ($KeepLegacy) {
+        $harnessArgs += "--keep-legacy"
+    }
+    if ($DryRun) {
+        $harnessArgs += "--dry-run"
+    }
+
+    & $ipdCmd @harnessArgs
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    Write-Host ""
+    Write-Host "Installed standalone ipd CLI: $ipdCmd"
+    Write-Host "Tool env:         $IpdToolDir"
+    Write-Host "Version ref:      $(Join-Path $IpdHome 'VERSION')"
+    Write-Host "Skill store:      $(Join-Path $IpdHome 'skills\ipd')"
+    Write-Host "Harness registry: $(Join-Path $IpdHome 'harnesses.json')"
+    if ($pathNeedsUpdate) {
+        Write-Host ""
+        Write-Host "PATH update required for this PowerShell session:"
+        Write-Host "  uv updated your Windows User PATH (open a new PowerShell window for future sessions)."
+        Write-Host "  For this session, run:"
+        Write-Host "    `$env:PATH = `"$IpdBinDir;`$env:PATH`""
+    }
+    Write-Host "Run 'ipd help' to inspect available commands."
+}
+finally {
+    $env:UV_TOOL_DIR = $prevToolDir
+    $env:UV_TOOL_BIN_DIR = $prevBinDir
+}

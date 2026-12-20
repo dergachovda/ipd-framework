@@ -1,0 +1,63 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "latest"
+
+      - name: Install dependencies and run tests
+        run: |
+          uv sync --dev
+          uv run pytest -v
+
+      - name: Build wheel and sdist
+        run: |
+          uv build
+          uv run python -c "import glob, zipfile; whl = glob.glob('dist/*.whl')[0]; names = zipfile.ZipFile(whl).namelist(); assert 'ipd/assets/skills/ipd/SKILL.md' in names, names"
+
+      - name: Smoke-test wheel installation
+        run: |
+          export UV_TOOL_DIR="$HOME/.ipd/tool"
+          export UV_TOOL_BIN_DIR="$HOME/.ipd/bin"
+          uv tool install --force dist/*.whl
+          export PATH="$HOME/.ipd/bin:$PATH"
+          ipd --version
+          ipd harnesses --json
+          test -f "$HOME/.ipd/VERSION"
+          test -x "$HOME/.ipd/bin/ipd"
+
+      - name: Generate checksums
+        run: |
+          cd dist
+          sha256sum *.whl *.tar.gz > SHA256SUMS.txt
+
+      - name: Detect pre-release tag
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          prerelease: ${{ steps.meta.outputs.prerelease }}
+          generate_release_notes: true

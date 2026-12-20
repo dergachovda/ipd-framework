@@ -1,0 +1,53 @@
+{
+  "description": "ipd init --dry-run does not mutate disk, and --committed tracks .ipd/ in Git with .gitignore for nextid.lock",
+  "setup": {
+    "git": true
+  },
+  "steps": [
+    {
+      "args": ["init", "--dry-run", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "init",
+        "data": {
+          "dry_run": true,
+          "already_initialized": false,
+          "storage_mode": "local"
+        },
+        "error": null
+      },
+      "expect_files_absent": [
+        ".ipd/config.json",
+        ".ipd/nextid",
+        ".git/info/exclude"
+      ]
+    },
+    {
+      "args": ["init", "--committed", "--json"],
+      "expect_exit": 0,
+      "expect_json": {
+        "schema_version": 1,
+        "ok": true,
+        "command": "init",
+        "data": {
+          "dry_run": false,
+          "already_initialized": false,
+          "storage_mode": "committed"
+        },
+        "error": null
+      },
+      "expect_files_exist": [
+        ".ipd/config.json",
+        ".gitignore"
+      ],
+      "expect_files_absent": [
+        ".git/info/exclude"
+      ],
+      "expect_file_contains": {
+        ".gitignore": ".ipd/nextid.lock"
+      }
+    }
+  ]
+}
